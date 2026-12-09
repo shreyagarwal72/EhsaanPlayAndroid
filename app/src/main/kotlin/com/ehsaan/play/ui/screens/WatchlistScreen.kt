@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
@@ -51,6 +52,7 @@ import com.ehsaan.play.data.model.MediaType
 import com.ehsaan.play.data.model.RatingTag
 import com.ehsaan.play.data.model.SortOption
 import com.ehsaan.play.data.model.WatchStatus
+import com.ehsaan.play.ui.m3e.ExpressiveScrollBar
 import com.ehsaan.play.ui.m3e.PetalBottomSheet
 import com.ehsaan.play.ui.m3e.PetalFilterChip
 import com.ehsaan.play.ui.m3e.PetalGroup
@@ -108,19 +110,22 @@ fun WatchlistScreen(
     }
 
     val columns = payload.settings.watchlistColumns.coerceIn(2, 4)
+    val gridState = rememberLazyGridState()
 
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(columns),
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            top = topPadding.calculateTopPadding() + 12.dp,
-            bottom = spectraNavBarContentPadding().calculateBottomPadding() + 24.dp,
-            start = 16.dp,
-            end = 16.dp
-        ),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyVerticalGrid(
+            state = gridState,
+            columns = GridCells.Fixed(columns),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = topPadding.calculateTopPadding() + 12.dp,
+                bottom = spectraNavBarContentPadding().calculateBottomPadding() + 24.dp,
+                start = 16.dp,
+                end = 22.dp
+            ),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         item(span = { GridItemSpan(columns) }) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (selectedIds.isNotEmpty()) {
@@ -268,6 +273,19 @@ fun WatchlistScreen(
                 }
             }
         }
+    }
+        ExpressiveScrollBar(
+            gridState = gridState,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(
+                    top = topPadding.calculateTopPadding() + 16.dp,
+                    bottom = spectraNavBarContentPadding().calculateBottomPadding() + 24.dp
+                ),
+            dragLabelProvider = { idx ->
+                filteredItems.getOrNull(idx)?.title?.take(1)?.uppercase()
+            }
+        )
     }
 
     if (showSortSheet) {

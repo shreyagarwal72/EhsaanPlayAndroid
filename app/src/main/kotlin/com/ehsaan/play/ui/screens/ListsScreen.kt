@@ -55,9 +55,11 @@ import com.ehsaan.play.ui.m3e.PetalGroupNavigationRow
 import com.ehsaan.play.ui.m3e.PetalGroupPosition
 import com.ehsaan.play.ui.m3e.PetalHeroCard
 import com.ehsaan.play.ui.m3e.PetalSectionLabel
+import com.ehsaan.play.ui.m3e.PetalSkeletonGroup
+import com.ehsaan.play.ui.m3e.PetalSwipeActionRow
 import com.ehsaan.play.ui.m3e.PetalText
 import com.ehsaan.play.ui.m3e.PetalTonalButton
-import com.ehsaan.play.ui.m3e.SpectraContainedLoadingIndicator
+import com.ehsaan.play.ui.m3e.ToggleSegmentButton
 import com.ehsaan.play.ui.m3e.spectraNavBarContentPadding
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -102,17 +104,23 @@ fun ListsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PetalFilterChip(
-                        selected = subMode == 0,
+                    ToggleSegmentButton(
+                        modifier = Modifier.height(40.dp),
+                        active = subMode == 0,
+                        activeColor = MaterialTheme.colorScheme.primary,
+                        inactiveColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         onClick = { subMode = 0 },
-                        label = { Text("Collections") },
-                        leadingIcon = { Icon(Icons.Rounded.Layers, null, modifier = Modifier.size(16.dp)) }
+                        imageVector = Icons.Rounded.Layers,
+                        contentDesc = "Collections"
                     )
-                    PetalFilterChip(
-                        selected = subMode == 1,
+                    ToggleSegmentButton(
+                        modifier = Modifier.height(40.dp),
+                        active = subMode == 1,
+                        activeColor = MaterialTheme.colorScheme.primary,
+                        inactiveColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         onClick = { subMode = 1 },
-                        label = { Text("Trending Genres") },
-                        leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(16.dp)) }
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDesc = "Trending Genres"
                     )
                 }
                 if (subMode == 0) {
@@ -318,14 +326,7 @@ fun ListsScreen(
             title = genreTopTitle
         ) {
             if (genreTopLoading) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    SpectraContainedLoadingIndicator()
-                }
+                PetalSkeletonGroup(rowCount = 5)
             } else {
                 PetalButton(
                     onClick = {

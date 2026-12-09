@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.ehsaan.play.R
 import com.ehsaan.play.data.local.LibraryRepository
 import com.ehsaan.play.data.model.EhsaanBackupPayload
 import com.ehsaan.play.data.model.HomeSectionId
@@ -81,14 +82,20 @@ import com.ehsaan.play.ui.m3e.PetalSettingsSection
 import com.ehsaan.play.ui.m3e.PetalShapeState
 import com.ehsaan.play.ui.m3e.PetalText
 import com.ehsaan.play.ui.m3e.PetalTonalButton
+import com.ehsaan.play.ui.m3e.SpectraPullToRefreshBox
+import com.ehsaan.play.ui.m3e.spectraContainer
 import com.ehsaan.play.ui.m3e.spectraNavBarContentPadding
+import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
+import androidx.compose.ui.res.painterResource
 
 @Composable
 fun HomeScreen(
     payload: EhsaanBackupPayload,
     topMovies: List<MediaItem>,
     topSeries: List<MediaItem>,
+    isRefreshing: Boolean,
     topPadding: PaddingValues,
+    onRefresh: () -> Unit,
     onOpenDetail: (String) -> Unit,
     onAddExploreItem: (MediaItem, WatchStatus, Boolean) -> Unit,
     onToggleSection: (HomeSectionId) -> Unit,
@@ -140,16 +147,21 @@ fun HomeScreen(
         payload.settings.homeSectionOrder.filterNot { it in payload.settings.hiddenHomeSections }
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            top = topPadding.calculateTopPadding() + 12.dp,
-            bottom = spectraNavBarContentPadding().calculateBottomPadding() + 24.dp,
-            start = 16.dp,
-            end = 16.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+    SpectraPullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = modifier.fillMaxSize()
     ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = topPadding.calculateTopPadding() + 12.dp,
+                bottom = spectraNavBarContentPadding().calculateBottomPadding() + 24.dp,
+                start = 16.dp,
+                end = 16.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
         // Customize Home Header Row
         item {
             Row(
@@ -492,6 +504,7 @@ fun HomeScreen(
             }
         }
     }
+    }
 
     if (showCustomizeSheet) {
         PetalBottomSheet(
@@ -740,11 +753,12 @@ fun MediaPosterCard(
     modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
+    val cardShape = remember { AbsoluteSmoothCornerShape(20.dp, 60) }
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
+        shape = cardShape,
         color = scheme.surfaceContainerHigh,
-        modifier = modifier
+        modifier = modifier.spectraContainer(key = "media_${item.id}")
     ) {
         Column {
             Box(

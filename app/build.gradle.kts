@@ -137,4 +137,5 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.zxing.core)
+    implementation(libs.smooth.corner)
 }

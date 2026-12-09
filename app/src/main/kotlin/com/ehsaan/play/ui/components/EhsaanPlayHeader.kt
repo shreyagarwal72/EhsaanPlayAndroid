@@ -55,6 +55,7 @@ import com.ehsaan.play.ui.m3e.PetalHeaderState
 import com.ehsaan.play.ui.m3e.PetalMaterialShapes
 import com.ehsaan.play.ui.m3e.PetalShapeState
 import com.ehsaan.play.ui.m3e.PetalText
+import com.ehsaan.play.ui.m3e.PetalTooltipBox
 import com.ehsaan.play.ui.m3e.SmoothRoundedShape
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -143,56 +144,62 @@ fun EhsaanPlayHeader(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    HeaderActionIcon(
-                        icon = Icons.Rounded.AutoAwesome,
-                        contentDescription = "Random Pick",
-                        emphasized = true,
-                        onClick = onRandomPick
-                    )
+                    PetalTooltipBox(tooltipText = "Random Pick") {
+                        HeaderActionIcon(
+                            icon = Icons.Rounded.AutoAwesome,
+                            contentDescription = "Random Pick",
+                            emphasized = true,
+                            onClick = onRandomPick
+                        )
+                    }
 
-                    Surface(
-                        onClick = onOpenImdb,
-                        shape = CircleShape,
-                        color = Color(0xFFF5C518),
-                        contentColor = Color(0xFF121212),
-                        modifier = Modifier.height(38.dp)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = 11.dp)
+                    PetalTooltipBox(tooltipText = "Quick IMDb Lookup") {
+                        Surface(
+                            onClick = onOpenImdb,
+                            shape = CircleShape,
+                            color = Color(0xFFF5C518),
+                            contentColor = Color(0xFF121212),
+                            modifier = Modifier.height(38.dp)
                         ) {
-                            Text(
-                                text = "IMDb",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 0.3.sp
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 11.dp)
+                            ) {
+                                Text(
+                                    text = "IMDb",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 0.3.sp
+                                )
+                            }
                         }
                     }
 
                     val cornerIcon = if (swapSearchAndLists) Icons.Rounded.Layers else Icons.Rounded.Search
                     val cornerDesc = if (swapSearchAndLists) "Lists" else "Search"
-                    Surface(
-                        shape = CircleShape,
-                        color = scheme.primaryContainer,
-                        contentColor = scheme.onPrimaryContainer,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .combinedClickable(
-                                onClick = onCornerAction,
-                                onLongClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onCornerLongPress()
-                                }
-                            )
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = cornerIcon,
-                                contentDescription = cornerDesc,
-                                modifier = Modifier.size(20.dp)
-                            )
+                    PetalTooltipBox(tooltipText = "$cornerDesc (Hold to Swap)") {
+                        Surface(
+                            shape = CircleShape,
+                            color = scheme.primaryContainer,
+                            contentColor = scheme.onPrimaryContainer,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .combinedClickable(
+                                    onClick = onCornerAction,
+                                    onLongClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onCornerLongPress()
+                                    }
+                                )
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = cornerIcon,
+                                    contentDescription = cornerDesc,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }

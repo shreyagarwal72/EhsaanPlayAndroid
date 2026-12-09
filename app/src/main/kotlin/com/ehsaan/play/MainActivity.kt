@@ -5,7 +5,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,6 +38,8 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ehsaan.play.data.model.WatchStatus
 import com.ehsaan.play.ui.components.EhsaanPlayHeader
+import com.ehsaan.play.ui.m3e.LocalSpectraAnimatedScope
+import com.ehsaan.play.ui.m3e.LocalSpectraSharedScope
 import com.ehsaan.play.ui.m3e.PetalBottomSheet
 import com.ehsaan.play.ui.m3e.PetalButton
 import com.ehsaan.play.ui.m3e.PetalHeroCard
@@ -151,10 +156,14 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
         }
     }
 
+    var isRefreshing by remember { mutableStateOf(false) }
+
     LaunchedEffect(activeTab) { chromeVisible = true }
     LaunchedEffect(settings.tmdbApiKey) { viewModel.refreshTrendingIfConfigured() }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    SharedTransitionLayout {
+        CompositionLocalProvider(LocalSpectraSharedScope provides this) {
+            Box(modifier = Modifier.fillMaxSize()) {
         PetalPageBackground()
 
         Scaffold(
@@ -244,7 +253,13 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
                             payload = payload,
                             topMovies = topMovies,
                             topSeries = topSeries,
+                            isRefreshing = isRefreshing,
                             topPadding = contentTop,
+                            onRefresh = {
+                                isRefreshing = true
+                                viewModel.refreshTrendingIfConfigured()
+                                isRefreshing = false
+                            },
                             onOpenDetail = { selectedMediaId = it },
                             onAddExploreItem = { item, st, fav -> viewModel.upsertMediaAndState(item, st, fav) },
                             onToggleSection = viewModel::toggleHomeSectionVisibility,
@@ -405,5 +420,7 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
                 onFinished = { showQuantumSplash = false }
             )
         }
+    }
+    }
     }
 }

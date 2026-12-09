@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,8 +87,13 @@ import com.ehsaan.play.ui.m3e.PetalSettingsSection
 import com.ehsaan.play.ui.m3e.PetalSliderRow
 import com.ehsaan.play.ui.m3e.PetalText
 import com.ehsaan.play.ui.m3e.SpectraPredictiveBackContainer
+import com.ehsaan.play.ui.m3e.ToggleSegmentButton
+import com.ehsaan.play.ui.m3e.sliders.WavyArcSlider
 import com.ehsaan.play.ui.m3e.sliders.WavySliderExpressive
+import com.ehsaan.play.ui.m3e.spectraContainer
 import com.ehsaan.play.util.PosterColorExtractor
+import com.ehsaan.play.util.PosterPalette
+import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -107,8 +115,9 @@ fun MediaDetailScreen(
     val state = payload.states.find { it.mediaId == mediaId } ?: PersonalMediaState(mediaId = mediaId)
     var showListsSheet by remember { mutableStateOf(false) }
     var selectedCastMember by remember { mutableStateOf<CastMember?>(null) }
-    var ambientColor by remember { mutableStateOf<Color?>(null) }
+    var posterPalette by remember { mutableStateOf<PosterPalette?>(null) }
     val context = LocalContext.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     val similarItems = remember(item, payload.items) {
         payload.items.filter { other ->
@@ -120,7 +129,7 @@ fun MediaDetailScreen(
         onEnrich(mediaId)
     }
 
-    LaunchedEffect(item.posterUrl) {
+    LaunchedEffect(item.posterUrl, isDark) {
         val url = item.posterUrl ?: return@LaunchedEffect
         runCatching {
             val req = ImageRequest.Builder(context)
@@ -130,20 +139,21 @@ fun MediaDetailScreen(
             val result = ImageLoader(context).execute(req)
             val bmp = result.image?.toBitmap()
             if (bmp != null) {
-                ambientColor = PosterColorExtractor.extractAmbientColor(bmp)
+                posterPalette = PosterColorExtractor.extractPalette(bmp, isDark)
             }
         }
     }
 
     SpectraPredictiveBackContainer(
         enabled = true,
+        modifier = Modifier.spectraContainer(key = "media_${item.id}", isPage = true),
         onBack = {
             onBack()
             true
         }
     ) {
         val scheme = MaterialTheme.colorScheme
-        val glow = ambientColor ?: scheme.primary
+        val glow = posterPalette?.primary ?: scheme.primary
 
         Scaffold(
             topBar = {
@@ -197,8 +207,8 @@ fun MediaDetailScreen(
                             modifier = Modifier
                                 .width(116.dp)
                                 .aspectRatio(0.68f)
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(scheme.primaryContainer),
+                                .clip(AbsoluteSmoothCornerShape(22.dp, 60))
+                                .background(posterPalette?.primaryContainer ?: scheme.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             if (!item.posterUrl.isNullOrBlank()) {
@@ -247,26 +257,23 @@ fun MediaDetailScreen(
                     }
                 }
 
-                // Watch Status
+                // Watch Status (PixelMusicApp ToggleSegmentButton)
                 item {
                     PetalSettingsSection(title = "Watch Status") {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             WatchStatus.entries.forEach { status ->
-                                PetalFilterChip(
-                                    selected = state.status == status,
+                                ToggleSegmentButton(
+                                    modifier = Modifier.height(44.dp),
+                                    active = state.status == status,
+                                    activeColor = posterPalette?.primary ?: scheme.primary,
+                                    inactiveColor = scheme.surfaceContainerHigh,
                                     onClick = { onSetStatus(item.id, status) },
-                                    label = { Text(status.label) },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = when (status) {
-                                                WatchStatus.WATCHLIST -> Icons.Rounded.Bookmark
-                                                WatchStatus.IN_PROGRESS -> Icons.Rounded.PlayArrow
-                                                WatchStatus.WATCHED -> Icons.Rounded.CheckCircle
-                                            },
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
+                                    imageVector = when (status) {
+                                        WatchStatus.WATCHLIST -> Icons.Rounded.Bookmark
+                                        WatchStatus.IN_PROGRESS -> Icons.Rounded.PlayArrow
+                                        WatchStatus.WATCHED -> Icons.Rounded.CheckCircle
+                                    },
+                                    contentDesc = status.label
                                 )
                             }
                         }
@@ -350,7 +357,7 @@ fun MediaDetailScreen(
                     }
                 }
 
-                // Cinema Journal (FancySlider Rating + RatingTags)
+                // Cinema Journal (WavyArcSlider Dial + FancySlider Rating + RatingTags)
                 item {
                     PetalSettingsSection(title = "Cinema Journal") {
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -359,17 +366,44 @@ fun MediaDetailScreen(
                                 color = scheme.surfaceContainerHigh,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                PetalSliderRow(
-                                    title = "Personal Rating",
-                                    subtitle = "Score from 0.0 to 10.0",
-                                    value = state.personalRating,
-                                    onValueChange = { score ->
-                                        onUpdateState(item.id) { it.copy(personalRating = score) }
-                                    },
-                                    valueRange = 0f..10f,
-                                    steps = 19,
-                                    valueLabel = String.format("%.1f", state.personalRating)
-                                )
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.size(88.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        WavyArcSlider(
+                                            value = state.personalRating,
+                                            onValueChange = { score ->
+                                                onUpdateState(item.id) { it.copy(personalRating = score) }
+                                            },
+                                            valueRange = 0f..10f,
+                                            activeTrackColor = posterPalette?.primary ?: scheme.primary,
+                                            thumbColor = posterPalette?.primary ?: scheme.primary,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        Text(
+                                            text = String.format("%.1f", state.personalRating),
+                                            style = PetalText.rowTitle
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        PetalSliderRow(
+                                            title = "Personal Rating",
+                                            subtitle = "Dial or slide 0.0 to 10.0",
+                                            value = state.personalRating,
+                                            onValueChange = { score ->
+                                                onUpdateState(item.id) { it.copy(personalRating = score) }
+                                            },
+                                            valueRange = 0f..10f,
+                                            steps = 19,
+                                            valueLabel = String.format("%.1f", state.personalRating)
+                                        )
+                                    }
+                                }
                             }
                             Surface(
                                 shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp),
