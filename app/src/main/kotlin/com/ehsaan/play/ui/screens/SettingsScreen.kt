@@ -1,5 +1,6 @@
 package com.ehsaan.play.ui.screens
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
@@ -60,6 +61,8 @@ import com.ehsaan.play.data.model.UserSettings
 import com.ehsaan.play.ui.m3e.AppFont
 import com.ehsaan.play.ui.m3e.GSFlexPreset
 import com.ehsaan.play.ui.m3e.PetalBadgeVariant
+import com.ehsaan.play.ui.m3e.PetalBlurMethod
+import com.ehsaan.play.ui.m3e.PetalBlurPrefs
 import com.ehsaan.play.ui.m3e.PetalBottomSheet
 import com.ehsaan.play.ui.m3e.PetalButton
 import com.ehsaan.play.ui.m3e.PetalFilterChip
@@ -244,6 +247,34 @@ fun SettingsScreen(
                                 selected = settings.posterPaletteStyle == ps.name,
                                 onClick = { onUpdateSettings { it.copy(posterPaletteStyle = ps.name) } },
                                 label = { Text(ps.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }) }
+                            )
+                        }
+                    }
+
+                    val blurSp = remember(context) { context.getSharedPreferences("ehsaan_play_prefs", Context.MODE_PRIVATE) }
+                    var blurEnabled by remember { mutableStateOf(blurSp.getBoolean(PetalBlurPrefs.KEY_ENABLED, true)) }
+                    var blurMethodId by remember { mutableStateOf(blurSp.getString(PetalBlurPrefs.KEY_METHOD, PetalBlurMethod.AUTO.id) ?: PetalBlurMethod.AUTO.id) }
+                    Text("Window Blur Engine", style = PetalText.badge, color = MaterialTheme.colorScheme.primary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            PetalFilterChip(
+                                selected = blurEnabled,
+                                onClick = {
+                                    blurEnabled = !blurEnabled
+                                    blurSp.edit().putBoolean(PetalBlurPrefs.KEY_ENABLED, blurEnabled).apply()
+                                },
+                                label = { Text(if (blurEnabled) "Blur: On" else "Blur: Off") }
+                            )
+                        }
+                        items(PetalBlurMethod.entries.size) { idx ->
+                            val m = PetalBlurMethod.entries[idx]
+                            PetalFilterChip(
+                                selected = blurMethodId == m.id,
+                                onClick = {
+                                    blurMethodId = m.id
+                                    blurSp.edit().putString(PetalBlurPrefs.KEY_METHOD, m.id).apply()
+                                },
+                                label = { Text(m.label) }
                             )
                         }
                     }
@@ -488,6 +519,15 @@ fun SettingsScreen(
                     ) {
                         Text("Share JSON")
                     }
+                }
+                PetalTonalButton(
+                    onClick = {
+                        showTransferSheet = false
+                        showImportSheet = true
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Receive / Import EP1 Code or JSON")
                 }
             }
             Spacer(Modifier.height(16.dp))

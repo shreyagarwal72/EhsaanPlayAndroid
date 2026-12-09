@@ -19,14 +19,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -50,6 +53,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,7 +82,9 @@ import com.ehsaan.play.data.model.PersonalMediaState
 import com.ehsaan.play.data.model.RatingTag
 import com.ehsaan.play.data.model.WatchStatus
 import com.ehsaan.play.ui.m3e.ExpressiveHeader
+import com.ehsaan.play.ui.m3e.ExpressiveTopBarContent
 import com.ehsaan.play.ui.m3e.HeaderActionIcon
+import com.ehsaan.play.ui.m3e.SmoothRoundedShape
 import com.ehsaan.play.ui.m3e.PetalBadgeVariant
 import com.ehsaan.play.ui.m3e.PetalBottomSheet
 import com.ehsaan.play.ui.m3e.PetalButton
@@ -175,6 +181,14 @@ fun MediaDetailScreen(
     }
 
     MaterialTheme(colorScheme = detailScheme) {
+    val listState = rememberLazyListState()
+    val collapseFraction by remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / 160f).coerceIn(0f, 1f)
+        }
+    }
+
     SpectraPredictiveBackContainer(
         enabled = true,
         behindRoute = "main_feed",
@@ -189,31 +203,63 @@ fun MediaDetailScreen(
 
         Scaffold(
             topBar = {
-                ExpressiveHeader(
-                    title = item.title,
-                    subtitle = listOfNotNull(
-                        item.year.takeIf { it.isNotBlank() },
-                        item.type.label,
-                        item.director.takeIf { it.isNotBlank() }
-                    ).joinToString(" • "),
-                    onBack = onBack,
-                    actions = {
-                        HeaderActionIcon(
-                            icon = if (state.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            contentDescription = "Favorite",
-                            emphasized = state.isFavorite,
-                            onClick = { onToggleFavorite(item.id) }
+                Surface(
+                    color = scheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                    shape = SmoothRoundedShape(bottomStart = 32.dp, bottomEnd = 32.dp),
+                    tonalElevation = 3.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .height(if (collapseFraction > 0.5f) 64.dp else 88.dp)
+                    ) {
+                        ExpressiveTopBarContent(
+                            title = item.title,
+                            subtitle = listOfNotNull(
+                                item.year.takeIf { it.isNotBlank() },
+                                item.type.label,
+                                item.director.takeIf { it.isNotBlank() }
+                            ).joinToString(" • "),
+                            collapseFraction = collapseFraction,
+                            collapsedTitleStartPadding = 56.dp,
+                            expandedTitleStartPadding = 56.dp,
+                            collapsedTitleEndPadding = 104.dp,
+                            expandedTitleEndPadding = 104.dp,
+                            containerHeightRange = 88.dp to 64.dp
                         )
-                        HeaderActionIcon(
-                            icon = Icons.Rounded.Layers,
-                            contentDescription = "Add to List",
-                            onClick = { showListsSheet = true }
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .align(Alignment.Center)
+                                .padding(horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                HeaderActionIcon(
+                                    icon = if (state.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    contentDescription = "Favorite",
+                                    emphasized = state.isFavorite,
+                                    onClick = { onToggleFavorite(item.id) }
+                                )
+                                HeaderActionIcon(
+                                    icon = Icons.Rounded.Layers,
+                                    contentDescription = "Add to List",
+                                    onClick = { showListsSheet = true }
+                                )
+                            }
+                        }
                     }
-                )
+                }
             }
         ) { innerPadding ->
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .background(

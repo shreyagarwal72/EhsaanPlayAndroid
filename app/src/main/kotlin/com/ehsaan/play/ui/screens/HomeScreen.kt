@@ -152,6 +152,22 @@ fun HomeScreen(
         }
         mins / 60
     }
+    val completionRatio = remember(totalWatched, payload.items.size) {
+        if (payload.items.isEmpty()) 0f else (totalWatched.toFloat() / payload.items.size).coerceIn(0f, 1f)
+    }
+    val avgRating = remember(payload.states) {
+        val rated = payload.states.map { it.personalRating }.filter { it > 0f }
+        if (rated.isEmpty()) 0f else rated.average().toFloat()
+    }
+    val topGenres = remember(payload.items) {
+        payload.items.flatMap { it.genres }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
+            .take(3)
+            .map { "${it.key} (${it.value})" }
+    }
 
     val orderedVisibleSections = remember(payload.settings.homeSectionOrder, payload.settings.hiddenHomeSections) {
         payload.settings.homeSectionOrder.filterNot { it in payload.settings.hiddenHomeSections }
@@ -418,6 +434,30 @@ fun HomeScreen(
                                     position = PetalGroupPosition.BOTTOM,
                                     onClick = onRandomPick
                                 )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            PetalHeroCard {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Cinema Insights", style = PetalText.rowTitle)
+                                    Text(
+                                        if (avgRating > 0f) "Avg ${String.format("%.1f", avgRating)}/10" else "${(completionRatio * 100).toInt()}% done",
+                                        style = PetalText.badge,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                PetalLinearProgress(progress = { completionRatio })
+                                if (topGenres.isNotEmpty()) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        "Top Genres: ${topGenres.joinToString(" • ")}",
+                                        style = PetalText.rowSubtitle,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
