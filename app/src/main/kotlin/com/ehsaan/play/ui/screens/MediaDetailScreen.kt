@@ -1,0 +1,451 @@
+package com.ehsaan.play.ui.screens
+
+import android.graphics.drawable.BitmapDrawable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import coil3.ImageLoader
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.toBitmap
+import com.ehsaan.play.data.model.EhsaanBackupPayload
+import com.ehsaan.play.data.model.MediaType
+import com.ehsaan.play.data.model.PersonalMediaState
+import com.ehsaan.play.data.model.RatingTag
+import com.ehsaan.play.data.model.WatchStatus
+import com.ehsaan.play.ui.m3e.ExpressiveHeader
+import com.ehsaan.play.ui.m3e.HeaderActionIcon
+import com.ehsaan.play.ui.m3e.PetalBadgeVariant
+import com.ehsaan.play.ui.m3e.PetalBottomSheet
+import com.ehsaan.play.ui.m3e.PetalFilterChip
+import com.ehsaan.play.ui.m3e.PetalGroup
+import com.ehsaan.play.ui.m3e.PetalGroupCheckboxRow
+import com.ehsaan.play.ui.m3e.PetalGroupPosition
+import com.ehsaan.play.ui.m3e.PetalGroupStatRow
+import com.ehsaan.play.ui.m3e.PetalSettingsSection
+import com.ehsaan.play.ui.m3e.PetalSliderRow
+import com.ehsaan.play.ui.m3e.PetalText
+import com.ehsaan.play.ui.m3e.PetalTonalButton
+import com.ehsaan.play.ui.m3e.SpectraPredictiveBackContainer
+import com.ehsaan.play.ui.m3e.sliders.WavySliderExpressive
+import com.ehsaan.play.util.PosterColorExtractor
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MediaDetailScreen(
+    mediaId: String,
+    payload: EhsaanBackupPayload,
+    onBack: () -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onSetStatus: (String, WatchStatus) -> Unit,
+    onSetRatingTag: (String, RatingTag?) -> Unit,
+    onUpdateState: (String, (PersonalMediaState) -> PersonalMediaState) -> Unit,
+    onToggleList: (String, String) -> Unit,
+    onDelete: (String) -> Unit
+) {
+    val item = payload.items.find { it.id == mediaId } ?: return
+    val state = payload.states.find { it.mediaId == mediaId } ?: PersonalMediaState(mediaId = mediaId)
+    var showListsSheet by remember { mutableStateOf(false) }
+    var ambientColor by remember { mutableStateOf<Color?>(null) }
+    val context = LocalContext.current
+
+    LaunchedEffect(item.posterUrl) {
+        val url = item.posterUrl ?: return@LaunchedEffect
+        runCatching {
+            val req = ImageRequest.Builder(context)
+                .data(url)
+                .allowHardware(false)
+                .build()
+            val result = ImageLoader(context).execute(req)
+            val bmp = result.image?.toBitmap()
+            if (bmp != null) {
+                ambientColor = PosterColorExtractor.extractAmbientColor(bmp)
+            }
+        }
+    }
+
+    SpectraPredictiveBackContainer(
+        enabled = true,
+        onBack = onBack
+    ) {
+        val scheme = MaterialTheme.colorScheme
+        val glow = ambientColor ?: scheme.primary
+
+        Scaffold(
+            topBar = {
+                ExpressiveHeader(
+                    title = item.title,
+                    subtitle = listOfNotNull(item.year.takeIf { it.isNotBlank() }, item.type.label, item.director.takeIf { it.isNotBlank() })
+                        .joinToString(" • "),
+                    onBack = onBack,
+                    actions = {
+                        HeaderActionIcon(
+                            icon = if (state.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = "Favorite",
+                            emphasized = state.isFavorite,
+                            onClick = { onToggleFavorite(item.id) }
+                        )
+                        HeaderActionIcon(
+                            icon = Icons.Rounded.Layers,
+                            contentDescription = "Add to List",
+                            onClick = { showListsSheet = true }
+                        )
+                    }
+                )
+            }
+        ) { innerPadding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(glow.copy(alpha = 0.22f), scheme.background)
+                        )
+                    ),
+                contentPadding = PaddingValues(
+                    top = innerPadding.calculateTopPadding() + 12.dp,
+                    bottom = 32.dp,
+                    start = 16.dp,
+                    end = 16.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Poster & Quick Badges
+                item {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(116.dp)
+                                .aspectRatio(0.68f)
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(scheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (!item.posterUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = item.posterUrl,
+                                    contentDescription = item.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (item.type == MediaType.TV) Icons.Rounded.Tv else Icons.Rounded.Movie,
+                                    contentDescription = null,
+                                    tint = scheme.onPrimaryContainer,
+                                    modifier = Modifier.size(40.dp)
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (item.tagline.isNotBlank()) {
+                                Text(
+                                    text = item.tagline,
+                                    style = PetalText.rowSubtitle,
+                                    color = scheme.onSurfaceVariant
+                                )
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                item.genres.forEach { genre ->
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = scheme.secondaryContainer
+                                    ) {
+                                        Text(
+                                            text = genre,
+                                            style = PetalText.badge,
+                                            color = scheme.onSecondaryContainer,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Watch Status
+                item {
+                    PetalSettingsSection(title = "Watch Status") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            WatchStatus.entries.forEach { status ->
+                                PetalFilterChip(
+                                    selected = state.status == status,
+                                    onClick = { onSetStatus(item.id, status) },
+                                    label = status.label,
+                                    leadingIcon = when (status) {
+                                        WatchStatus.WATCHLIST -> Icons.Rounded.Bookmark
+                                        WatchStatus.IN_PROGRESS -> Icons.Rounded.PlayArrow
+                                        WatchStatus.WATCHED -> Icons.Rounded.CheckCircle
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Wavy Expressive Progress Slider + TV Episode Tracker
+                item {
+                    PetalSettingsSection(title = "Progress") {
+                        PetalGroup {
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = scheme.surfaceContainerHigh,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("Completion", style = PetalText.rowTitle)
+                                        Text(
+                                            "${(state.progressPercent * 100).toInt()}%",
+                                            style = PetalText.badge,
+                                            color = scheme.primary
+                                        )
+                                    }
+                                    WavySliderExpressive(
+                                        value = state.progressPercent,
+                                        onValueChange = { pct ->
+                                            onUpdateState(item.id) { it.copy(progressPercent = pct) }
+                                        },
+                                        isPlaying = state.status == WatchStatus.IN_PROGRESS
+                                    )
+                                    if (item.type == MediaType.TV) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                "Season ${state.currentSeason} • Episode ${state.currentEpisode}",
+                                                style = PetalText.rowSubtitle
+                                            )
+                                            Row {
+                                                IconButton(onClick = {
+                                                    onUpdateState(item.id) {
+                                                        it.copy(currentEpisode = (it.currentEpisode - 1).coerceAtLeast(1))
+                                                    }
+                                                }) {
+                                                    Icon(Icons.Rounded.Remove, "Previous Episode")
+                                                }
+                                                IconButton(onClick = {
+                                                    onUpdateState(item.id) {
+                                                        it.copy(currentEpisode = it.currentEpisode + 1)
+                                                    }
+                                                }) {
+                                                    Icon(Icons.Rounded.Add, "Next Episode")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Cinema Journal (FancySlider Rating + RatingTags)
+                item {
+                    PetalSettingsSection(title = "Cinema Journal") {
+                        PetalGroup {
+                            Surface(
+                                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
+                                color = scheme.surfaceContainerHigh,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                PetalSliderRow(
+                                    title = "Personal Rating",
+                                    subtitle = "Score from 0.0 to 10.0",
+                                    value = state.personalRating,
+                                    onValueChange = { score ->
+                                        onUpdateState(item.id) { it.copy(personalRating = score) }
+                                    },
+                                    valueRange = 0f..10f,
+                                    steps = 19,
+                                    valueLabel = String.format("%.1f", state.personalRating)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp),
+                                color = scheme.surfaceContainerHigh,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                FlowRow(
+                                    modifier = Modifier.padding(14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    RatingTag.entries.forEach { tag ->
+                                        PetalFilterChip(
+                                            selected = state.ratingTag == tag,
+                                            onClick = { onSetRatingTag(item.id, tag) },
+                                            label = tag.label
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Overview & Notes
+                if (item.overview.isNotBlank()) {
+                    item {
+                        PetalSettingsSection(title = "Overview") {
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = scheme.surfaceContainerHigh,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = item.overview,
+                                    style = PetalText.rowSubtitle,
+                                    color = scheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    var notesDraft by remember(state.notes) { mutableStateOf(state.notes) }
+                    PetalSettingsSection(title = "Personal Notes") {
+                        OutlinedTextField(
+                            value = notesDraft,
+                            onValueChange = {
+                                notesDraft = it
+                                onUpdateState(item.id) { st -> st.copy(notes = it) }
+                            },
+                            placeholder = { Text("Write your thoughts, favorite quotes, or rewatch notes...") },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 3
+                        )
+                    }
+                }
+
+                // Metadata & Delete
+                item {
+                    PetalGroup {
+                        if (item.rating > 0.0) {
+                            PetalGroupStatRow(
+                                title = "Community Rating",
+                                value = String.format("%.1f", item.rating),
+                                icon = Icons.Rounded.Star,
+                                badgeVariant = PetalBadgeVariant.PRIMARY,
+                                position = PetalGroupPosition.TOP
+                            )
+                        }
+                        PetalGroupStatRow(
+                            title = "Remove from Library",
+                            value = "",
+                            icon = Icons.Rounded.Delete,
+                            badgeVariant = PetalBadgeVariant.DANGER,
+                            position = if (item.rating > 0.0) PetalGroupPosition.BOTTOM else PetalGroupPosition.SINGLE,
+                            onClick = {
+                                onDelete(item.id)
+                                onBack()
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showListsSheet) {
+        PetalBottomSheet(
+            onDismissRequest = { showListsSheet = false },
+            title = "Add to Collection"
+        ) {
+            if (payload.lists.isEmpty()) {
+                Text("No collections yet. Create one in the Lists tab.")
+            } else {
+                PetalGroup {
+                    payload.lists.forEachIndexed { idx, list ->
+                        val pos = when {
+                            payload.lists.size == 1 -> PetalGroupPosition.SINGLE
+                            idx == 0 -> PetalGroupPosition.TOP
+                            idx == payload.lists.lastIndex -> PetalGroupPosition.BOTTOM
+                            else -> PetalGroupPosition.MIDDLE
+                        }
+                        PetalGroupCheckboxRow(
+                            title = list.name,
+                            subtitle = "${list.itemIds.size} titles",
+                            checked = item.id in list.itemIds,
+                            onCheckedChange = { onToggleList(list.id, item.id) },
+                            position = pos
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.navigationBarsPadding().height(16.dp))
+        }
+    }
+}
