@@ -117,8 +117,7 @@ fun ListsScreen(
                         inactiveColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         onClick = { subMode = 0 },
                         text = "Collections",
-                        imageVector = Icons.Rounded.Layers,
-                        contentDesc = "Collections"
+                        imageVector = Icons.Rounded.Layers
                     )
                     ToggleSegmentButton(
                         modifier = Modifier
@@ -129,8 +128,7 @@ fun ListsScreen(
                         inactiveColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         onClick = { subMode = 1 },
                         text = "Genres",
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDesc = "Trending Genres"
+                        imageVector = Icons.Rounded.AutoAwesome
                     )
                 }
                 if (subMode == 0) {

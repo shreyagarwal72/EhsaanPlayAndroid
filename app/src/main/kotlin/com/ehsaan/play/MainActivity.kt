@@ -154,7 +154,7 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
 
     fun openMediaDetail(id: String) {
         if (detailStack.isEmpty()) {
-            PredictiveSnapshotStore.capture(rootView, "main_feed")
+            PredictiveSnapshotStore.capture("main_feed", rootView)
         }
         if (detailStack.lastOrNull() != id) {
             detailStack = detailStack + id

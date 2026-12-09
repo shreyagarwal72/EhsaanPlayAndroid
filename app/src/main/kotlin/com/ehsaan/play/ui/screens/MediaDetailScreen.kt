@@ -279,8 +279,7 @@ fun MediaDetailScreen(
                                         WatchStatus.WATCHLIST -> Icons.Rounded.Bookmark
                                         WatchStatus.IN_PROGRESS -> Icons.Rounded.PlayArrow
                                         WatchStatus.WATCHED -> Icons.Rounded.CheckCircle
-                                    },
-                                    contentDesc = status.label
+                                    }
                                 )
                             }
                         }
