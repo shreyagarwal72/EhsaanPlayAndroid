@@ -1,4 +1,4 @@
-﻿package com.ehsaan.play.ui.m3e.sliders
+package com.ehsaan.play.ui.m3e.sliders
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas

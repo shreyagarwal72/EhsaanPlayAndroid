@@ -1,4 +1,4 @@
-﻿package com.ehsaan.play.ui.m3e
+package com.ehsaan.play.ui.m3e
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring

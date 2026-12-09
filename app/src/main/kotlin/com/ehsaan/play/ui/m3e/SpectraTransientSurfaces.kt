@@ -486,6 +486,7 @@ fun SpectraSearchField(
     placeholder: String = "Search…",
     modifier: Modifier = Modifier,
     autoFocus: Boolean = false,
+    onSearch: (() -> Unit)? = null,
 ) {
     val focusRequester = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
     if (autoFocus) {
@@ -509,6 +510,12 @@ fun SpectraSearchField(
             }
         },
         singleLine = true,
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+            imeAction = if (onSearch != null) androidx.compose.ui.text.input.ImeAction.Search else androidx.compose.ui.text.input.ImeAction.Done
+        ),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+            onSearch = { onSearch?.invoke() }
+        ),
         shape = RoundedCornerShape(50),
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),

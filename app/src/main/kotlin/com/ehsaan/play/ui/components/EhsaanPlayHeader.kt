@@ -64,6 +64,7 @@ fun EhsaanPlayHeader(
     visible: Boolean,
     swapSearchAndLists: Boolean,
     onLogoClick: () -> Unit,
+    onLogoLongPress: () -> Unit,
     onRandomPick: () -> Unit,
     onOpenImdb: () -> Unit,
     onCornerAction: () -> Unit,
@@ -117,7 +118,13 @@ fun EhsaanPlayHeader(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(16.dp))
-                        .combinedClickable(onClick = onLogoClick)
+                        .combinedClickable(
+                            onClick = onLogoClick,
+                            onLongClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onLogoLongPress()
+                            }
+                        )
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -177,29 +184,27 @@ fun EhsaanPlayHeader(
 
                     val cornerIcon = if (swapSearchAndLists) Icons.Rounded.Layers else Icons.Rounded.Search
                     val cornerDesc = if (swapSearchAndLists) "Lists" else "Search"
-                    PetalTooltipBox(tooltipText = "$cornerDesc (Hold to Swap)") {
-                        Surface(
-                            shape = CircleShape,
-                            color = scheme.primaryContainer,
-                            contentColor = scheme.onPrimaryContainer,
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .combinedClickable(
-                                    onClick = onCornerAction,
-                                    onLongClick = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onCornerLongPress()
-                                    }
-                                )
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = cornerIcon,
-                                    contentDescription = cornerDesc,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                    Surface(
+                        shape = CircleShape,
+                        color = scheme.primaryContainer,
+                        contentColor = scheme.onPrimaryContainer,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .combinedClickable(
+                                onClick = onCornerAction,
+                                onLongClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onCornerLongPress()
+                                }
+                            )
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = cornerIcon,
+                                contentDescription = cornerDesc,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
                 }

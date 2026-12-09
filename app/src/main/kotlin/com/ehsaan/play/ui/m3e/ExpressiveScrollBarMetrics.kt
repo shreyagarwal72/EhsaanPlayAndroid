@@ -1,4 +1,4 @@
-﻿package com.ehsaan.play.ui.m3e
+package com.ehsaan.play.ui.m3e
 
 internal class AxisObservationTracker {
     private var trackedTotalItemsCount = -1

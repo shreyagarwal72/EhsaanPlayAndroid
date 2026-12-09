@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">EHSAAN PLAY</string>
+    <string name="a11y_toggle_on">On</string>
+    <string name="a11y_toggle_off">Off</string>
 </resources>

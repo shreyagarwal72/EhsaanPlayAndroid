@@ -146,6 +146,7 @@ fun MediaDetailScreen(
 
     SpectraPredictiveBackContainer(
         enabled = true,
+        behindRoute = "main_feed",
         modifier = Modifier.spectraContainer(key = "media_${item.id}", isPage = true),
         onBack = {
             onBack()
@@ -260,14 +261,20 @@ fun MediaDetailScreen(
                 // Watch Status (PixelMusicApp ToggleSegmentButton)
                 item {
                     PetalSettingsSection(title = "Watch Status") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             WatchStatus.entries.forEach { status ->
                                 ToggleSegmentButton(
-                                    modifier = Modifier.height(44.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp),
                                     active = state.status == status,
                                     activeColor = posterPalette?.primary ?: scheme.primary,
                                     inactiveColor = scheme.surfaceContainerHigh,
                                     onClick = { onSetStatus(item.id, status) },
+                                    text = status.label,
                                     imageVector = when (status) {
                                         WatchStatus.WATCHLIST -> Icons.Rounded.Bookmark
                                         WatchStatus.IN_PROGRESS -> Icons.Rounded.PlayArrow
@@ -521,7 +528,7 @@ fun MediaDetailScreen(
 
                 // Notes
                 item {
-                    var notesDraft by remember(state.notes) { mutableStateOf(state.notes) }
+                    var notesDraft by remember(mediaId) { mutableStateOf(state.notes) }
                     PetalSettingsSection(title = "Personal Notes") {
                         OutlinedTextField(
                             value = notesDraft,

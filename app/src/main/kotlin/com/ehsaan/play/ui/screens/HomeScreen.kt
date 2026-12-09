@@ -418,8 +418,10 @@ fun HomeScreen(
                             title = "Top 10 Movies",
                             items = topMovies,
                             onItemClick = { item ->
-                                if (item.id in libraryIds) onOpenDetail(item.id)
-                                else onAddExploreItem(item, WatchStatus.WATCHLIST, false)
+                                if (item.id !in libraryIds) {
+                                    onAddExploreItem(item, WatchStatus.WATCHLIST, false)
+                                }
+                                onOpenDetail(item.id)
                             }
                         )
                     }
@@ -431,8 +433,10 @@ fun HomeScreen(
                             title = "Top 10 Series",
                             items = topSeries,
                             onItemClick = { item ->
-                                if (item.id in libraryIds) onOpenDetail(item.id)
-                                else onAddExploreItem(item, WatchStatus.WATCHLIST, false)
+                                if (item.id !in libraryIds) {
+                                    onAddExploreItem(item, WatchStatus.WATCHLIST, false)
+                                }
+                                onOpenDetail(item.id)
                             }
                         )
                     }
@@ -758,7 +762,7 @@ fun MediaPosterCard(
         onClick = onClick,
         shape = cardShape,
         color = scheme.surfaceContainerHigh,
-        modifier = modifier.spectraContainer(key = "media_${item.id}")
+        modifier = modifier.spectraContainer(key = "media_${item.id}", isPage = false)
     ) {
         Column {
             Box(

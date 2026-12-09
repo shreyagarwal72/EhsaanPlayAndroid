@@ -2,24 +2,32 @@ package com.ehsaan.play
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -33,6 +41,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -46,6 +55,7 @@ import com.ehsaan.play.ui.m3e.PetalHeroCard
 import com.ehsaan.play.ui.m3e.PetalPageBackground
 import com.ehsaan.play.ui.m3e.PetalSnackbarHost
 import com.ehsaan.play.ui.m3e.PetalText
+import com.ehsaan.play.ui.m3e.PredictiveSnapshotStore
 import com.ehsaan.play.ui.m3e.SpectraColorPickerDialog
 import com.ehsaan.play.ui.m3e.SpectraFloatingNavBar
 import com.ehsaan.play.ui.m3e.SpectraQuantumSplashScreen
@@ -119,12 +129,14 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
     val imdbError by viewModel.imdbError.collectAsStateWithLifecycle()
     val topMovies by viewModel.topMovies.collectAsStateWithLifecycle()
     val topSeries by viewModel.topSeries.collectAsStateWithLifecycle()
+    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val genreTopTitle by viewModel.genreTopTitle.collectAsStateWithLifecycle()
     val genreTopItems by viewModel.genreTopItems.collectAsStateWithLifecycle()
     val genreTopLoading by viewModel.genreTopLoading.collectAsStateWithLifecycle()
 
     var activeTab by remember { mutableStateOf("home") }
-    var selectedMediaId by remember { mutableStateOf<String?>(null) }
+    var detailStack by remember { mutableStateOf<List<String>>(emptyList()) }
+    val selectedMediaId = detailStack.lastOrNull()
 
     var showSearchSheet by remember { mutableStateOf(false) }
     var showImdbSheet by remember { mutableStateOf(false) }
@@ -138,15 +150,35 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val rootView = LocalView.current
+
+    fun openMediaDetail(id: String) {
+        if (detailStack.isEmpty()) {
+            PredictiveSnapshotStore.capture(rootView, "main_feed")
+        }
+        if (detailStack.lastOrNull() != id) {
+            detailStack = detailStack + id
+        }
+    }
+
+    fun popMediaDetail() {
+        if (detailStack.isNotEmpty()) {
+            detailStack = detailStack.dropLast(1)
+        }
+    }
+
+    BackHandler(enabled = activeTab != "home" && detailStack.isEmpty()) {
+        activeTab = "home"
+    }
 
     var showQuantumSplash by remember {
         mutableStateOf(settings.launchAnimationEnabled && !SpectraSplashState.hasShownThisSession)
     }
 
-    val nestedScrollConnection = remember(settings.autoHideHeader, settings.autoHideNavBar) {
+    val nestedScrollConnection = remember(settings.autoHideHeader) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (!settings.autoHideHeader && !settings.autoHideNavBar) return Offset.Zero
+                if (!settings.autoHideHeader) return Offset.Zero
                 val dy = available.y
                 if (dy < -12f) chromeVisible = false
                 else if (dy > 12f) chromeVisible = true
@@ -156,26 +188,113 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
         }
     }
 
-    var isRefreshing by remember { mutableStateOf(false) }
-
     LaunchedEffect(activeTab) { chromeVisible = true }
     LaunchedEffect(settings.tmdbApiKey) { viewModel.refreshTrendingIfConfigured() }
+
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val stableContentTop = PaddingValues(top = statusBarTop + 68.dp)
 
     SharedTransitionLayout {
         CompositionLocalProvider(LocalSpectraSharedScope provides this) {
             Box(modifier = Modifier.fillMaxSize()) {
-        PetalPageBackground()
+                PetalPageBackground()
 
-        Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(nestedScrollConnection),
-            snackbarHost = { PetalSnackbarHost(hostState = snackbarHostState) },
-            topBar = {
+                Scaffold(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .nestedScroll(nestedScrollConnection),
+                    snackbarHost = { PetalSnackbarHost(hostState = snackbarHostState) }
+                ) { _ ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .spectraBottomBlur(enabled = true, height = 96.dp)
+                    ) {
+                        AnimatedContent(
+                            targetState = activeTab,
+                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            label = "tabContent"
+                        ) { tab ->
+                            CompositionLocalProvider(LocalSpectraAnimatedScope provides this) {
+                                when (tab) {
+                                    "watchlist" -> WatchlistScreen(
+                                        payload = payload,
+                                        activeFilter = watchlistFilter,
+                                        typeFilter = watchlistTypeFilter,
+                                        tagFilter = watchlistTagFilter,
+                                        favoritesOnly = favoritesOnly,
+                                        sortOption = sortOption,
+                                        topPadding = stableContentTop,
+                                        onSelectFilter = viewModel::setWatchlistFilter,
+                                        onSelectTypeFilter = viewModel::setWatchlistTypeFilter,
+                                        onSelectTagFilter = viewModel::setWatchlistTagFilter,
+                                        onToggleFavoritesOnly = viewModel::setFavoritesOnly,
+                                        onSelectSort = viewModel::setSortOption,
+                                        onBatchSetStatus = viewModel::batchSetStatus,
+                                        onBatchRemove = viewModel::batchRemove,
+                                        onOpenDetail = ::openMediaDetail
+                                    )
+                                    "lists" -> ListsScreen(
+                                        payload = payload,
+                                        selectedMixGenres = mixGenres,
+                                        genreTopTitle = genreTopTitle,
+                                        genreTopItems = genreTopItems,
+                                        genreTopLoading = genreTopLoading,
+                                        topPadding = stableContentTop,
+                                        onToggleMixGenre = viewModel::toggleGenreForMix,
+                                        onOpenGenreTop = viewModel::generateGenreTop,
+                                        onDismissGenreTop = viewModel::dismissGenreTop,
+                                        onAddGenreItem = { item ->
+                                            viewModel.upsertMediaAndState(item, WatchStatus.WATCHLIST)
+                                            openMediaDetail(item.id)
+                                        },
+                                        onSaveGenreAsList = { title, listItems ->
+                                            listItems.forEach { viewModel.upsertMediaAndState(it, WatchStatus.WATCHLIST) }
+                                            viewModel.createList(title, "Generated Top Collection", listItems.map { it.id })
+                                            scope.launch { snackbarHostState.showSnackbar("Saved $title to shelves") }
+                                        },
+                                        onToggleList = viewModel::toggleItemInList,
+                                        onCreateList = { n, d -> viewModel.createList(n, d) },
+                                        onOpenDetail = ::openMediaDetail
+                                    )
+                                    "settings" -> SettingsScreen(
+                                        settings = settings,
+                                        topPadding = stableContentTop,
+                                        onUpdateSettings = viewModel::updateSettings,
+                                        onExportBackup = viewModel::exportBackup,
+                                        onImportBackup = viewModel::importBackup,
+                                        onSyncSupabase = viewModel::syncToSupabase,
+                                        onGenerateQr = { viewModel.generateQrBitmap(it) },
+                                        onOpenStartGuide = { showStartGuide = true },
+                                        onShowMessage = { msg ->
+                                            scope.launch { snackbarHostState.showSnackbar(msg) }
+                                        }
+                                    )
+                                    else -> HomeScreen(
+                                        payload = payload,
+                                        topMovies = topMovies,
+                                        topSeries = topSeries,
+                                        isRefreshing = isRefreshing,
+                                        topPadding = stableContentTop,
+                                        onRefresh = { viewModel.refreshTrendingIfConfigured() },
+                                        onOpenDetail = ::openMediaDetail,
+                                        onAddExploreItem = { item, st, fav -> viewModel.upsertMediaAndState(item, st, fav) },
+                                        onToggleSection = viewModel::toggleHomeSectionVisibility,
+                                        onMoveSection = viewModel::moveHomeSection,
+                                        onRandomPick = { showRandomSheet = true }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Floating Header Overlay (auto-hide without shifting Scaffold innerPadding)
                 EhsaanPlayHeader(
                     visible = selectedMediaId == null && (!settings.autoHideHeader || chromeVisible),
                     swapSearchAndLists = settings.swapSearchAndLists,
                     onLogoClick = { activeTab = "home" },
+                    onLogoLongPress = { showMagixPicker = true },
                     onRandomPick = { showRandomSheet = true },
                     onOpenImdb = {
                         viewModel.clearImdbPreview()
@@ -185,242 +304,177 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
                         if (settings.swapSearchAndLists) activeTab = "lists"
                         else showSearchSheet = true
                     },
-                    onCornerLongPress = { showSwapSheet = true }
+                    onCornerLongPress = { showSwapSheet = true },
+                    modifier = Modifier.align(Alignment.TopCenter)
                 )
-            }
-        ) { innerPadding ->
-            val contentTop = PaddingValues(top = innerPadding.calculateTopPadding())
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .spectraBottomBlur(enabled = true, height = 96.dp)
-            ) {
-                Crossfade(targetState = activeTab, label = "tabCrossfade") { tab ->
-                    when (tab) {
-                        "watchlist" -> WatchlistScreen(
-                            payload = payload,
-                            activeFilter = watchlistFilter,
-                            typeFilter = watchlistTypeFilter,
-                            tagFilter = watchlistTagFilter,
-                            favoritesOnly = favoritesOnly,
-                            sortOption = sortOption,
-                            topPadding = contentTop,
-                            onSelectFilter = viewModel::setWatchlistFilter,
-                            onSelectTypeFilter = viewModel::setWatchlistTypeFilter,
-                            onSelectTagFilter = viewModel::setWatchlistTagFilter,
-                            onToggleFavoritesOnly = viewModel::setFavoritesOnly,
-                            onSelectSort = viewModel::setSortOption,
-                            onBatchSetStatus = viewModel::batchSetStatus,
-                            onBatchRemove = viewModel::batchRemove,
-                            onOpenDetail = { selectedMediaId = it }
-                        )
-                        "lists" -> ListsScreen(
-                            payload = payload,
-                            selectedMixGenres = mixGenres,
-                            genreTopTitle = genreTopTitle,
-                            genreTopItems = genreTopItems,
-                            genreTopLoading = genreTopLoading,
-                            topPadding = contentTop,
-                            onToggleMixGenre = viewModel::toggleGenreForMix,
-                            onOpenGenreTop = viewModel::generateGenreTop,
-                            onDismissGenreTop = viewModel::dismissGenreTop,
-                            onAddGenreItem = { item ->
-                                viewModel.upsertMediaAndState(item, WatchStatus.WATCHLIST)
-                                selectedMediaId = item.id
-                            },
-                            onSaveGenreAsList = { title, listItems ->
-                                listItems.forEach { viewModel.upsertMediaAndState(it, WatchStatus.WATCHLIST) }
-                                viewModel.createList(title, "Generated Top Collection", listItems.map { it.id })
-                                scope.launch { snackbarHostState.showSnackbar("Saved $title to shelves") }
-                            },
-                            onCreateList = { n, d -> viewModel.createList(n, d) },
-                            onOpenDetail = { selectedMediaId = it }
-                        )
-                        "settings" -> SettingsScreen(
-                            settings = settings,
-                            topPadding = contentTop,
-                            onUpdateSettings = viewModel::updateSettings,
-                            onExportBackup = viewModel::exportBackup,
-                            onImportBackup = viewModel::importBackup,
-                            onSyncSupabase = viewModel::syncToSupabase,
-                            onGenerateQr = { viewModel.generateQrBitmap(it) },
-                            onOpenStartGuide = { showStartGuide = true },
-                            onShowMessage = { msg ->
-                                scope.launch { snackbarHostState.showSnackbar(msg) }
-                            }
-                        )
-                        else -> HomeScreen(
-                            payload = payload,
-                            topMovies = topMovies,
-                            topSeries = topSeries,
-                            isRefreshing = isRefreshing,
-                            topPadding = contentTop,
-                            onRefresh = {
-                                isRefreshing = true
-                                viewModel.refreshTrendingIfConfigured()
-                                isRefreshing = false
-                            },
-                            onOpenDetail = { selectedMediaId = it },
-                            onAddExploreItem = { item, st, fav -> viewModel.upsertMediaAndState(item, st, fav) },
-                            onToggleSection = viewModel::toggleHomeSectionVisibility,
-                            onMoveSection = viewModel::moveHomeSection,
-                            onRandomPick = { showRandomSheet = true }
-                        )
+
+                // Spectra Petal Predictive Back + SharedBounds Detail Layer
+                val detailItem = remember(selectedMediaId, payload.items) {
+                    selectedMediaId?.let { id -> payload.items.find { it.id == id } }
+                }
+                AnimatedContent(
+                    targetState = selectedMediaId,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "detailOverlay"
+                ) { mediaId ->
+                    if (mediaId != null) {
+                        CompositionLocalProvider(LocalSpectraAnimatedScope provides this) {
+                            MediaDetailScreen(
+                                mediaId = mediaId,
+                                payload = payload,
+                                onEnrich = viewModel::enrichMediaDetails,
+                                onBack = ::popMediaDetail,
+                                onToggleFavorite = viewModel::toggleFavorite,
+                                onSetStatus = viewModel::setWatchStatus,
+                                onSetRatingTag = viewModel::setRatingTag,
+                                onToggleEpisode = viewModel::toggleEpisodeWatched,
+                                onUpdateState = viewModel::updateState,
+                                onToggleList = viewModel::toggleItemInList,
+                                onOpenSimilar = ::openMediaDetail,
+                                onDelete = viewModel::removeMedia
+                            )
+                        }
                     }
                 }
-            }
-        }
 
-        // Spectra Petal Predictive Back Detail Layer
-        val detailItem = remember(selectedMediaId, payload.items) {
-            selectedMediaId?.let { id -> payload.items.find { it.id == id } }
-        }
-        selectedMediaId?.let { id ->
-            MediaDetailScreen(
-                mediaId = id,
-                payload = payload,
-                onEnrich = viewModel::enrichMediaDetails,
-                onBack = { selectedMediaId = null },
-                onToggleFavorite = viewModel::toggleFavorite,
-                onSetStatus = viewModel::setWatchStatus,
-                onSetRatingTag = viewModel::setRatingTag,
-                onToggleEpisode = viewModel::toggleEpisodeWatched,
-                onUpdateState = viewModel::updateState,
-                onToggleList = viewModel::toggleItemInList,
-                onOpenSimilar = { selectedMediaId = it },
-                onDelete = viewModel::removeMedia
-            )
-        }
+                // Spectra Floating Bottom Nav Bar
+                SpectraFloatingNavBar(
+                    currentRoute = activeTab,
+                    detailTitle = detailItem?.title,
+                    searchActive = showSearchSheet,
+                    showLabels = true,
+                    onNavigateHome = {
+                        detailStack = emptyList()
+                        activeTab = "home"
+                    },
+                    onNavigateWatchlist = {
+                        detailStack = emptyList()
+                        activeTab = "watchlist"
+                    },
+                    onNavigateLists = {
+                        detailStack = emptyList()
+                        activeTab = "lists"
+                    },
+                    onNavigateSettings = {
+                        detailStack = emptyList()
+                        activeTab = "settings"
+                    },
+                    onBack = ::popMediaDetail,
+                    onSearch = {
+                        if (settings.swapSearchAndLists && selectedMediaId == null) {
+                            activeTab = "lists"
+                        } else {
+                            showSearchSheet = !showSearchSheet
+                        }
+                    },
+                    onRandomPick = {
+                        if (mixGenres.isNotEmpty()) {
+                            viewModel.generateGenreTop(mixGenres, 20)
+                            viewModel.clearGenreMix()
+                        } else {
+                            showRandomSheet = true
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
 
-        // Spectra Floating Bottom Nav Bar
-        SpectraFloatingNavBar(
-            currentRoute = activeTab,
-            detailTitle = detailItem?.title,
-            searchActive = showSearchSheet,
-            showLabels = true,
-            onNavigateHome = {
-                selectedMediaId = null
-                activeTab = "home"
-            },
-            onNavigateWatchlist = {
-                selectedMediaId = null
-                activeTab = "watchlist"
-            },
-            onNavigateLists = {
-                selectedMediaId = null
-                activeTab = "lists"
-            },
-            onNavigateSettings = {
-                selectedMediaId = null
-                activeTab = "settings"
-            },
-            onBack = { selectedMediaId = null },
-            onSearch = { showSearchSheet = !showSearchSheet },
-            onRandomPick = {
-                if (mixGenres.isNotEmpty()) {
-                    viewModel.generateGenreTop(mixGenres, 20)
-                    viewModel.clearGenreMix()
-                } else {
-                    showRandomSheet = true
+                if (showSearchSheet) {
+                    SearchBottomSheet(
+                        localItems = payload.items,
+                        remoteResults = remoteResults,
+                        isSearching = isSearching,
+                        searchError = searchError,
+                        onQuerySubmit = viewModel::performRemoteSearch,
+                        onSelectLocal = ::openMediaDetail,
+                        onAddRemote = { item ->
+                            viewModel.upsertMediaAndState(item, WatchStatus.WATCHLIST)
+                            openMediaDetail(item.id)
+                        },
+                        onDismiss = {
+                            viewModel.clearSearchState()
+                            showSearchSheet = false
+                        }
+                    )
                 }
-            },
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
 
-        if (showSearchSheet) {
-            SearchBottomSheet(
-                localItems = payload.items,
-                remoteResults = remoteResults,
-                isSearching = isSearching,
-                searchError = searchError,
-                onQuerySubmit = viewModel::performRemoteSearch,
-                onSelectLocal = { selectedMediaId = it },
-                onAddRemote = { item ->
-                    viewModel.upsertMediaAndState(item, WatchStatus.WATCHLIST)
-                    selectedMediaId = item.id
-                },
-                onDismiss = { showSearchSheet = false }
-            )
-        }
-
-        if (showImdbSheet) {
-            ImdbImportBottomSheet(
-                previewItem = imdbPreview,
-                isLoading = imdbLoading,
-                error = imdbError,
-                onLookup = viewModel::lookupImdb,
-                onAddItem = { item ->
-                    viewModel.upsertMediaAndState(item, WatchStatus.WATCHLIST)
-                    selectedMediaId = item.id
-                },
-                onDismiss = { showImdbSheet = false }
-            )
-        }
-
-        if (showRandomSheet) {
-            RandomPickBottomSheet(
-                items = payload.items,
-                onOpenDetail = { selectedMediaId = it },
-                onDismiss = { showRandomSheet = false }
-            )
-        }
-
-        if (showSwapSheet) {
-            SwapNavBottomSheet(
-                swapSearchAndLists = settings.swapSearchAndLists,
-                onConfirmSwap = {
-                    viewModel.updateSettings { it.copy(swapSearchAndLists = !it.swapSearchAndLists) }
-                },
-                onDismiss = { showSwapSheet = false }
-            )
-        }
-
-        if (showMagixPicker) {
-            SpectraColorPickerDialog(
-                initialHex = settings.customPrimaryHex.ifBlank { "#EA580C" },
-                onDismiss = { showMagixPicker = false },
-                onColorSelected = { hex ->
-                    viewModel.updateSettings { it.copy(customPrimaryHex = hex, dynamicColor = false) }
+                if (showImdbSheet) {
+                    ImdbImportBottomSheet(
+                        previewItem = imdbPreview,
+                        isLoading = imdbLoading,
+                        error = imdbError,
+                        onLookup = viewModel::lookupImdb,
+                        onAddItem = { item ->
+                            viewModel.upsertMediaAndState(item, WatchStatus.WATCHLIST)
+                            openMediaDetail(item.id)
+                        },
+                        onDismiss = { showImdbSheet = false }
+                    )
                 }
-            )
-        }
 
-        if (showStartGuide) {
-            PetalBottomSheet(
-                onDismissRequest = { showStartGuide = false },
-                title = "EHSAAN PLAY Guide"
-            ) {
-                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
-                    PetalHeroCard {
-                        Text("1. Home & Daily Mix", style = PetalText.rowTitle)
-                        Text("Customize your sections, use Daily Swipe Deck, and remix daily picks.", style = PetalText.rowSubtitle)
-                    }
-                    PetalHeroCard {
-                        Text("2. Watchlist & Lists", style = PetalText.rowTitle)
-                        Text("Long-press posters for batch actions, or long-press genres for Mix Mode.", style = PetalText.rowSubtitle)
-                    }
-                    PetalHeroCard {
-                        Text("3. Spectra M3E & Sync", style = PetalText.rowTitle)
-                        Text("Toggle Material Shapes, pick custom themes, or sync via QR / Supabase.", style = PetalText.rowSubtitle)
-                    }
-                    PetalButton(
-                        onClick = { showStartGuide = false },
-                        modifier = Modifier.fillMaxWidth()
+                if (showRandomSheet) {
+                    RandomPickBottomSheet(
+                        items = payload.items,
+                        onOpenDetail = ::openMediaDetail,
+                        onDismiss = { showRandomSheet = false }
+                    )
+                }
+
+                if (showSwapSheet) {
+                    SwapNavBottomSheet(
+                        swapSearchAndLists = settings.swapSearchAndLists,
+                        onConfirmSwap = {
+                            viewModel.updateSettings { it.copy(swapSearchAndLists = !it.swapSearchAndLists) }
+                        },
+                        onDismiss = { showSwapSheet = false }
+                    )
+                }
+
+                if (showMagixPicker) {
+                    SpectraColorPickerDialog(
+                        initialHex = settings.customPrimaryHex.ifBlank { "#EA580C" },
+                        onDismiss = { showMagixPicker = false },
+                        onColorSelected = { hex ->
+                            viewModel.updateSettings { it.copy(customPrimaryHex = hex, dynamicColor = false) }
+                        }
+                    )
+                }
+
+                if (showStartGuide) {
+                    PetalBottomSheet(
+                        onDismissRequest = { showStartGuide = false },
+                        title = "EHSAAN PLAY Guide"
                     ) {
-                        Text("Got It")
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PetalHeroCard {
+                                Text("1. Home & Daily Mix", style = PetalText.rowTitle)
+                                Text("Customize your sections, use Daily Swipe Deck, and remix daily picks.", style = PetalText.rowSubtitle)
+                            }
+                            PetalHeroCard {
+                                Text("2. Watchlist & Lists", style = PetalText.rowTitle)
+                                Text("Long-press posters for batch actions, or long-press genres for Mix Mode.", style = PetalText.rowSubtitle)
+                            }
+                            PetalHeroCard {
+                                Text("3. Spectra M3E & Sync", style = PetalText.rowTitle)
+                                Text("Toggle Material Shapes, long-press logo for Quick Accent, or sync via QR / Supabase.", style = PetalText.rowSubtitle)
+                            }
+                            PetalButton(
+                                onClick = { showStartGuide = false },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Got It")
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+
+                // Quantum Launch Animation
+                if (showQuantumSplash) {
+                    SpectraQuantumSplashScreen(
+                        onFinished = { showQuantumSplash = false }
+                    )
+                }
             }
         }
-
-        // Quantum Launch Animation
-        if (showQuantumSplash) {
-            SpectraQuantumSplashScreen(
-                onFinished = { showQuantumSplash = false }
-            )
-        }
-    }
-    }
     }
 }

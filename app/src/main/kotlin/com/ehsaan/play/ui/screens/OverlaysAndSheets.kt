@@ -68,6 +68,8 @@ fun SearchBottomSheet(
             query = query,
             onQueryChange = { query = it },
             placeholder = "Search library or TMDB...",
+            autoFocus = true,
+            onSearch = { onQuerySubmit(query) },
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(10.dp))
@@ -283,7 +285,7 @@ fun SwapNavBottomSheet(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                "This swaps the Search button in the top header with the Lists tab in the scalloped bottom navbar.",
+                "This swaps the Search button in the top header with the Lists shortcut.",
                 style = PetalText.rowSubtitle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

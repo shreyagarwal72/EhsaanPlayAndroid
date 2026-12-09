@@ -76,6 +76,7 @@ fun ListsScreen(
     onDismissGenreTop: () -> Unit,
     onAddGenreItem: (MediaItem) -> Unit,
     onSaveGenreAsList: (String, List<MediaItem>) -> Unit,
+    onToggleList: (String, String) -> Unit = { _, _ -> },
     onCreateList: (String, String) -> Unit,
     onOpenDetail: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -103,22 +104,31 @@ fun ListsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     ToggleSegmentButton(
-                        modifier = Modifier.height(40.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp),
                         active = subMode == 0,
                         activeColor = MaterialTheme.colorScheme.primary,
                         inactiveColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         onClick = { subMode = 0 },
+                        text = "Collections",
                         imageVector = Icons.Rounded.Layers,
                         contentDesc = "Collections"
                     )
                     ToggleSegmentButton(
-                        modifier = Modifier.height(40.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp),
                         active = subMode == 1,
                         activeColor = MaterialTheme.colorScheme.primary,
                         inactiveColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         onClick = { subMode = 1 },
+                        text = "Genres",
                         imageVector = Icons.Rounded.AutoAwesome,
                         contentDesc = "Trending Genres"
                     )
@@ -303,16 +313,26 @@ fun ListsScreen(
                 } else {
                     PetalGroup(rowCount = listItems.size) { idx, pos ->
                         val item = listItems[idx]
-                        PetalGroupNavigationRow(
-                            title = item.title,
-                            subtitle = "${item.type.label} • ${item.year}",
-                            icon = Icons.Rounded.Layers,
+                        PetalSwipeActionRow(
                             position = pos,
-                            onClick = {
+                            isFavorite = false,
+                            onToggleFavorite = {
                                 selectedListId = null
                                 onOpenDetail(item.id)
-                            }
-                        )
+                            },
+                            onHide = { onToggleList(list.id, item.id) }
+                        ) {
+                            PetalGroupNavigationRow(
+                                title = item.title,
+                                subtitle = "${item.type.label} • ${item.year} (Swipe to remove)",
+                                icon = Icons.Rounded.Layers,
+                                position = pos,
+                                onClick = {
+                                    selectedListId = null
+                                    onOpenDetail(item.id)
+                                }
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(16.dp))

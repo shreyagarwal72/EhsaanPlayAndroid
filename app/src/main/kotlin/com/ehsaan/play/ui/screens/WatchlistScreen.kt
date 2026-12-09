@@ -1,5 +1,6 @@
 package com.ehsaan.play.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -111,6 +112,10 @@ fun WatchlistScreen(
 
     val columns = payload.settings.watchlistColumns.coerceIn(2, 4)
     val gridState = rememberLazyGridState()
+
+    BackHandler(enabled = selectedIds.isNotEmpty()) {
+        selectedIds = emptySet()
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyVerticalGrid(

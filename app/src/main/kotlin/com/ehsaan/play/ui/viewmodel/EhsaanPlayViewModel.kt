@@ -99,6 +99,9 @@ class EhsaanPlayViewModel(app: Application) : AndroidViewModel(app) {
     )
     val topSeries: StateFlow<List<MediaItem>> = _topSeries.asStateFlow()
 
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
     private val _genreTopItems = MutableStateFlow<List<MediaItem>>(emptyList())
     val genreTopItems: StateFlow<List<MediaItem>> = _genreTopItems.asStateFlow()
 
@@ -149,11 +152,24 @@ class EhsaanPlayViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshTrendingIfConfigured() {
         val key = payload.value.settings.tmdbApiKey
-        if (key.isBlank()) return
-        viewModelScope.launch {
-            metadataClient.fetchTmdbTrending(MediaType.MOVIE, key).onSuccess { if (it.isNotEmpty()) _topMovies.value = it }
-            metadataClient.fetchTmdbTrending(MediaType.TV, key).onSuccess { if (it.isNotEmpty()) _topSeries.value = it }
+        if (key.isBlank()) {
+            _isRefreshing.value = false
+            return
         }
+        viewModelScope.launch {
+            _isRefreshing.value = true
+            try {
+                metadataClient.fetchTmdbTrending(MediaType.MOVIE, key).onSuccess { if (it.isNotEmpty()) _topMovies.value = it }
+                metadataClient.fetchTmdbTrending(MediaType.TV, key).onSuccess { if (it.isNotEmpty()) _topSeries.value = it }
+            } finally {
+                _isRefreshing.value = false
+            }
+        }
+    }
+
+    fun clearSearchState() {
+        _remoteSearchResults.value = emptyList()
+        _searchError.value = null
     }
 
     fun enrichMediaDetails(mediaId: String) {
