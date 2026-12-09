@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -49,6 +50,37 @@ class MetadataClient {
         }
     }
 
+    suspend fun searchOmdb(query: String, apiKey: String): Result<List<MediaItem>> = withContext(Dispatchers.IO) {
+        if (apiKey.isBlank()) return@withContext Result.failure(IllegalStateException("OMDb API key not configured"))
+        runCatching {
+            val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+            val url = "https://www.omdbapi.com/?s=$encoded&apikey=$apiKey"
+            val root = json.parseToJsonElement(executeGet(url)).jsonObject
+            if (root["Response"]?.jsonPrimitive?.contentOrNull != "True") {
+                val err = root["Error"]?.jsonPrimitive?.contentOrNull ?: "No results"
+                if (err.contains("not found", ignoreCase = true)) return@runCatching emptyList()
+                error(err)
+            }
+            val arr = root["Search"]?.jsonArray ?: return@runCatching emptyList()
+            arr.mapNotNull { el ->
+                val o = el.jsonObject
+                val imdbId = o["imdbID"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                val title = o["Title"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                val typeStr = o["Type"]?.jsonPrimitive?.contentOrNull ?: "movie"
+                val poster = o["Poster"]?.jsonPrimitive?.contentOrNull?.takeIf { it != "N/A" }
+                MediaItem(
+                    id = "imdb_$imdbId",
+                    title = title,
+                    type = if (typeStr == "series") MediaType.TV else MediaType.MOVIE,
+                    year = o["Year"]?.jsonPrimitive?.contentOrNull?.take(4) ?: "",
+                    posterUrl = poster,
+                    backdropUrl = poster,
+                    imdbId = imdbId
+                )
+            }
+        }
+    }
+
     suspend fun fetchTmdbTrending(type: MediaType, apiKey: String): Result<List<MediaItem>> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) return@withContext Result.failure(IllegalStateException("TMDB API key not configured"))
         runCatching {
@@ -67,34 +99,34 @@ class MetadataClient {
             val path = if (item.type == MediaType.TV) "tv" else "movie"
             val url = "https://api.themoviedb.org/3/$path/$tmdbId?api_key=$apiKey&append_to_response=credits,watch/providers"
             val obj = json.parseToJsonElement(executeGet(url)).jsonObject
-            val genres = obj["genres"]?.jsonArray?.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.content } ?: item.genres
+            val genres = obj["genres"]?.jsonArray?.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull } ?: item.genres
             val cast = obj["credits"]?.jsonObject?.get("cast")?.jsonArray?.take(12)?.mapNotNull { c ->
                 val co = c.jsonObject
-                val name = co["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val name = co["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
                 CastMember(
                     id = co["id"]?.jsonPrimitive?.intOrNull ?: 0,
                     name = name,
-                    character = co["character"]?.jsonPrimitive?.content ?: "",
-                    profileUrl = co["profile_path"]?.jsonPrimitive?.content?.let { "https://image.tmdb.org/t/p/w185$it" }
+                    character = co["character"]?.jsonPrimitive?.contentOrNull ?: "",
+                    profileUrl = co["profile_path"]?.jsonPrimitive?.contentOrNull?.let { "https://image.tmdb.org/t/p/w185$it" }
                 )
             } ?: item.cast
             val director = obj["credits"]?.jsonObject?.get("crew")?.jsonArray
-                ?.firstOrNull { it.jsonObject["job"]?.jsonPrimitive?.content == "Director" }
-                ?.jsonObject?.get("name")?.jsonPrimitive?.content ?: item.director
+                ?.firstOrNull { it.jsonObject["job"]?.jsonPrimitive?.contentOrNull == "Director" }
+                ?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull ?: item.director
             val providerResults = obj["watch/providers"]?.jsonObject?.get("results")?.jsonObject
             val region = providerResults?.get("IN")?.jsonObject ?: providerResults?.get("US")?.jsonObject
             val flatrate = region?.get("flatrate")?.jsonArray?.mapNotNull { p ->
                 val po = p.jsonObject
-                val name = po["provider_name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val name = po["provider_name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
                 WatchProvider(
                     name = name,
-                    logoUrl = po["logo_path"]?.jsonPrimitive?.content?.let { "https://image.tmdb.org/t/p/w92$it" },
+                    logoUrl = po["logo_path"]?.jsonPrimitive?.contentOrNull?.let { "https://image.tmdb.org/t/p/w92$it" },
                     type = "stream"
                 )
             } ?: item.providers
             item.copy(
                 genres = genres,
-                tagline = obj["tagline"]?.jsonPrimitive?.content ?: item.tagline,
+                tagline = obj["tagline"]?.jsonPrimitive?.contentOrNull ?: item.tagline,
                 runtimeMinutes = obj["runtime"]?.jsonPrimitive?.intOrNull ?: item.runtimeMinutes,
                 totalSeasons = obj["number_of_seasons"]?.jsonPrimitive?.intOrNull ?: item.totalSeasons,
                 totalEpisodes = obj["number_of_episodes"]?.jsonPrimitive?.intOrNull ?: item.totalEpisodes,
@@ -214,24 +246,24 @@ class MetadataClient {
         val mediaType = when (forcedType) {
             MediaType.MOVIE -> "movie"
             MediaType.TV -> "tv"
-            null -> obj["media_type"]?.jsonPrimitive?.content ?: return null
+            null -> obj["media_type"]?.jsonPrimitive?.contentOrNull ?: return null
         }
         if (mediaType != "movie" && mediaType != "tv") return null
         val tmdbId = obj["id"]?.jsonPrimitive?.intOrNull ?: return null
-        val title = obj["title"]?.jsonPrimitive?.content
-            ?: obj["name"]?.jsonPrimitive?.content
+        val title = obj["title"]?.jsonPrimitive?.contentOrNull
+            ?: obj["name"]?.jsonPrimitive?.contentOrNull
             ?: return null
-        val date = obj["release_date"]?.jsonPrimitive?.content
-            ?: obj["first_air_date"]?.jsonPrimitive?.content
+        val date = obj["release_date"]?.jsonPrimitive?.contentOrNull
+            ?: obj["first_air_date"]?.jsonPrimitive?.contentOrNull
             ?: ""
-        val posterPath = obj["poster_path"]?.jsonPrimitive?.content
-        val backdropPath = obj["backdrop_path"]?.jsonPrimitive?.content
+        val posterPath = obj["poster_path"]?.jsonPrimitive?.contentOrNull
+        val backdropPath = obj["backdrop_path"]?.jsonPrimitive?.contentOrNull
         return MediaItem(
             id = "${mediaType}_$tmdbId",
             title = title,
             type = if (mediaType == "tv") MediaType.TV else MediaType.MOVIE,
             year = date.take(4),
-            overview = obj["overview"]?.jsonPrimitive?.content ?: "",
+            overview = obj["overview"]?.jsonPrimitive?.contentOrNull ?: "",
             posterUrl = posterPath?.let { "https://image.tmdb.org/t/p/w500$it" },
             backdropUrl = backdropPath?.let { "https://image.tmdb.org/t/p/w1280$it" },
             rating = obj["vote_average"]?.jsonPrimitive?.doubleOrNull ?: 0.0,

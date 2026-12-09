@@ -122,6 +122,7 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
     val favoritesOnly by viewModel.favoritesOnly.collectAsStateWithLifecycle()
     val sortOption by viewModel.sortOption.collectAsStateWithLifecycle()
     val remoteResults by viewModel.remoteSearchResults.collectAsStateWithLifecycle()
+    val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
     val isSearching by viewModel.isSearching.collectAsStateWithLifecycle()
     val searchError by viewModel.searchError.collectAsStateWithLifecycle()
     val imdbPreview by viewModel.imdbPreviewItem.collectAsStateWithLifecycle()
@@ -382,6 +383,7 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
                     SearchBottomSheet(
                         localItems = payload.items,
                         remoteResults = remoteResults,
+                        searchHistory = searchHistory,
                         isSearching = isSearching,
                         searchError = searchError,
                         onQuerySubmit = viewModel::performRemoteSearch,

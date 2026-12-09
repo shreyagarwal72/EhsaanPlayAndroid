@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -21,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +35,7 @@ import com.ehsaan.play.data.model.WatchStatus
 import com.ehsaan.play.ui.m3e.PetalBadgeVariant
 import com.ehsaan.play.ui.m3e.PetalBottomSheet
 import com.ehsaan.play.ui.m3e.PetalButton
+import com.ehsaan.play.ui.m3e.PetalFilterChip
 import com.ehsaan.play.ui.m3e.PetalGroup
 import com.ehsaan.play.ui.m3e.PetalGroupNavigationRow
 import com.ehsaan.play.ui.m3e.PetalGroupPosition
@@ -47,6 +50,7 @@ import com.ehsaan.play.ui.m3e.SpectraSearchField
 fun SearchBottomSheet(
     localItems: List<MediaItem>,
     remoteResults: List<MediaItem>,
+    searchHistory: List<String> = emptyList(),
     isSearching: Boolean,
     searchError: String?,
     onQuerySubmit: (String) -> Unit,
@@ -55,6 +59,12 @@ fun SearchBottomSheet(
     onDismiss: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
+    LaunchedEffect(query) {
+        if (query.trim().length >= 2) {
+            kotlinx.coroutines.delay(350)
+            onQuerySubmit(query)
+        }
+    }
     val localMatches = remember(query, localItems) {
         if (query.isBlank()) localItems.take(6)
         else localItems.filter { it.title.contains(query, ignoreCase = true) }
@@ -67,11 +77,27 @@ fun SearchBottomSheet(
         SpectraSearchField(
             query = query,
             onQueryChange = { query = it },
-            placeholder = "Search library or TMDB...",
+            placeholder = "Search library, TMDB, or OMDb...",
             autoFocus = true,
             onSearch = { onQuerySubmit(query) },
             modifier = Modifier.fillMaxWidth()
         )
+        if (query.isBlank() && searchHistory.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(searchHistory.size) { idx ->
+                    val hist = searchHistory[idx]
+                    PetalFilterChip(
+                        selected = false,
+                        onClick = {
+                            query = hist
+                            onQuerySubmit(hist)
+                        },
+                        label = { Text(hist) }
+                    )
+                }
+            }
+        }
         Spacer(Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -128,6 +154,16 @@ fun SearchBottomSheet(
                             onSelectLocal(item.id)
                             onDismiss()
                         }
+                    )
+                }
+            }
+            if (query.trim().length >= 2 && !isSearching && remoteResults.isEmpty() && searchError == null) {
+                item {
+                    Text(
+                        "No online matches for \"${query.trim()}\"",
+                        style = PetalText.rowSubtitle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp)
                     )
                 }
             }

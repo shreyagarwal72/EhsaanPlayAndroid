@@ -21,6 +21,7 @@ import com.ehsaan.play.data.remote.MetadataClient
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -330,25 +331,36 @@ class EhsaanPlayViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var searchJob: Job? = null
+
     fun performRemoteSearch(query: String) {
         val clean = query.trim()
-        if (clean.isBlank()) {
+        searchJob?.cancel()
+        if (clean.length < 2) {
             _remoteSearchResults.value = emptyList()
             _searchError.value = null
+            _isSearching.value = false
             return
         }
-        viewModelScope.launch {
+        searchJob = viewModelScope.launch {
             repo.addSearchQuery(clean)
-            val apiKey = payload.value.settings.tmdbApiKey
-            if (apiKey.isBlank()) {
+            val s = payload.value.settings
+            if (s.tmdbApiKey.isBlank() && s.omdbApiKey.isBlank()) {
                 _remoteSearchResults.value = emptyList()
-                _searchError.value = "Add a TMDB API key in Settings for live online search."
+                _searchError.value = "Add a TMDB or OMDb API key in Settings for live online search."
                 return@launch
             }
             _isSearching.value = true
             _searchError.value = null
-            metadataClient.searchTmdb(clean, apiKey)
-                .onSuccess { _remoteSearchResults.value = it }
+            val res = if (s.tmdbApiKey.isNotBlank()) {
+                val tmdbRes = metadataClient.searchTmdb(clean, s.tmdbApiKey)
+                if (tmdbRes.isSuccess) tmdbRes
+                else if (s.omdbApiKey.isNotBlank()) metadataClient.searchOmdb(clean, s.omdbApiKey)
+                else tmdbRes
+            } else {
+                metadataClient.searchOmdb(clean, s.omdbApiKey)
+            }
+            res.onSuccess { _remoteSearchResults.value = it }
                 .onFailure { _searchError.value = it.message ?: "Search failed" }
             _isSearching.value = false
         }
