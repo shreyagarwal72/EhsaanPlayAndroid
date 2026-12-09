@@ -118,7 +118,10 @@ fun MediaDetailScreen(
 
     SpectraPredictiveBackContainer(
         enabled = true,
-        onBack = onBack
+        onBack = {
+            onBack()
+            true
+        }
     ) {
         val scheme = MaterialTheme.colorScheme
         val glow = ambientColor ?: scheme.primary
@@ -275,7 +278,7 @@ fun MediaDetailScreen(
                                         )
                                     }
                                     WavySliderExpressive(
-                                        value = state.progressPercent,
+                                        value = { state.progressPercent },
                                         onValueChange = { pct ->
                                             onUpdateState(item.id) { it.copy(progressPercent = pct) }
                                         },

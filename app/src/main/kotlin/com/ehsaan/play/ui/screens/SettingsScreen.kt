@@ -25,7 +25,7 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.Shapes
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
@@ -169,7 +169,7 @@ fun SettingsScreen(
                             subtitle = "Organic polygon badges and headers",
                             checked = settings.expressiveShapesEnabled,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(expressiveShapesEnabled = v) } },
-                            icon = Icons.Rounded.Shapes,
+                            icon = Icons.Rounded.Category,
                             position = PetalGroupPosition.MIDDLE
                         )
                         PetalSettingsToggleRow(

@@ -12,7 +12,9 @@ enum class Sfx {
     CONFIRM,
     SELECT,
     REFRESH,
-    SLIDER_TICK
+    SLIDER_TICK,
+    TOGGLE_ON,
+    TOGGLE_OFF
 }
 
 object SpectraSounds {

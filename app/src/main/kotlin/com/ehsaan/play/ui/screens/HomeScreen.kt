@@ -247,7 +247,7 @@ fun HomeScreen(
                                         style = PetalText.rowSubtitle,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    PetalLinearProgress(progress = progress)
+                                    PetalLinearProgress(progress = { progress })
                                 }
                             }
                         }

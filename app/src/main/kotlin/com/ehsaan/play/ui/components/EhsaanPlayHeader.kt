@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -49,13 +50,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.graphics.shapes.toPath
-import com.ehsaan.play.ui.m3e.ExpressiveButtonPreset
 import com.ehsaan.play.ui.m3e.HeaderActionIcon
 import com.ehsaan.play.ui.m3e.PetalHeaderState
+import com.ehsaan.play.ui.m3e.PetalMaterialShapes
 import com.ehsaan.play.ui.m3e.PetalShapeState
 import com.ehsaan.play.ui.m3e.PetalText
 import com.ehsaan.play.ui.m3e.SmoothRoundedShape
-import com.ehsaan.play.ui.m3e.expressivePresetPolygon
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -97,16 +97,15 @@ fun EhsaanPlayHeader(
                     .statusBarsPadding()
                     .drawBehind {
                         if (expressive && shapesEnabled) {
-                            val poly = expressivePresetPolygon(ExpressiveButtonPreset.SUNNY)
-                            val path = poly.toPath()
+                            val composePath = PetalMaterialShapes.Sunny.polygon.toPath().asComposePath()
                             val m = Matrix()
                             val s = size.height * 1.1f
                             m.scale(s, s)
-                            path.transform(m)
+                            composePath.transform(m)
                             m.reset()
                             m.translate(size.width - s * 0.45f, -s * 0.35f)
-                            path.transform(m)
-                            drawPath(path, scheme.primary.copy(alpha = 0.08f))
+                            composePath.transform(m)
+                            drawPath(composePath, scheme.primary.copy(alpha = 0.08f))
                         }
                     }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
