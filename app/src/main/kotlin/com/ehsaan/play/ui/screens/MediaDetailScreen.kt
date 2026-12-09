@@ -159,7 +159,7 @@ fun MediaDetailScreen(
                     ),
                 contentPadding = PaddingValues(
                     top = innerPadding.calculateTopPadding() + 12.dp,
-                    bottom = 32.dp,
+                    bottom = 104.dp,
                     start = 16.dp,
                     end = 16.dp
                 ),

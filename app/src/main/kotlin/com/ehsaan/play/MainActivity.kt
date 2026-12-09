@@ -29,14 +29,13 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ehsaan.play.data.model.WatchStatus
 import com.ehsaan.play.ui.components.EhsaanPlayHeader
-import com.ehsaan.play.ui.components.EhsaanScallopedNavBar
-import com.ehsaan.play.ui.components.GenreMixBarAction
-import com.ehsaan.play.ui.components.NavTab
 import com.ehsaan.play.ui.m3e.PetalPageBackground
 import com.ehsaan.play.ui.m3e.PetalSnackbarHost
 import com.ehsaan.play.ui.m3e.SpectraColorPickerDialog
+import com.ehsaan.play.ui.m3e.SpectraFloatingNavBar
 import com.ehsaan.play.ui.m3e.SpectraQuantumSplashScreen
 import com.ehsaan.play.ui.m3e.SpectraSplashState
+import com.ehsaan.play.ui.m3e.spectraBottomBlur
 import com.ehsaan.play.ui.screens.HomeScreen
 import com.ehsaan.play.ui.screens.ImdbImportBottomSheet
 import com.ehsaan.play.ui.screens.ListsScreen
@@ -102,7 +101,7 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
     val imdbLoading by viewModel.imdbLoading.collectAsStateWithLifecycle()
     val imdbError by viewModel.imdbError.collectAsStateWithLifecycle()
 
-    var activeTab by remember { mutableStateOf(NavTab.HOME) }
+    var activeTab by remember { mutableStateOf("home") }
     var selectedMediaId by remember { mutableStateOf<String?>(null) }
 
     var showSearchSheet by remember { mutableStateOf(false) }
@@ -153,7 +152,7 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
                 EhsaanPlayHeader(
                     visible = selectedMediaId == null && (!settings.autoHideHeader || chromeVisible),
                     swapSearchAndLists = settings.swapSearchAndLists,
-                    onLogoClick = { activeTab = NavTab.HOME },
+                    onLogoClick = { activeTab = "home" },
                     onRandomPick = { showRandomSheet = true },
                     onOpenImdb = {
                         viewModel.clearImdbPreview()
@@ -161,7 +160,7 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
                     },
                     onCornerAction = {
                         if (settings.swapSearchAndLists) {
-                            activeTab = NavTab.LISTS
+                            activeTab = "lists"
                         } else {
                             showSearchSheet = true
                         }
@@ -169,76 +168,59 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
                     onCornerLongPress = { showSwapSheet = true }
                 )
             },
-            bottomBar = {
-                if (selectedMediaId == null) {
-                    EhsaanScallopedNavBar(
-                        activeTab = activeTab,
-                        visible = !settings.autoHideNavBar || chromeVisible,
-                        swapSearchAndLists = settings.swapSearchAndLists,
-                        genreMixAction = if (mixGenres.isNotEmpty()) {
-                            GenreMixBarAction(
-                                genreCount = mixGenres.size,
-                                selectedCount = 20,
-                                onClear = { viewModel.clearGenreMix() },
-                                onGenerate = {
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar("Generated Mix for ${mixGenres.size} genres")
-                                    }
-                                    viewModel.clearGenreMix()
-                                }
-                            )
-                        } else null,
-                        onSelectTab = { activeTab = it },
-                        onOpenSearch = { showSearchSheet = true },
-                        onLongPressHomeMagix = { showMagixPicker = true },
-                        onLongPressSwapNav = { showSwapSheet = true }
-                    )
-                }
-            }
         ) { innerPadding ->
             val contentTop = PaddingValues(top = innerPadding.calculateTopPadding())
-            Crossfade(targetState = activeTab, label = "tabCrossfade") { tab ->
-                when (tab) {
-                    NavTab.HOME -> HomeScreen(
-                        payload = payload,
-                        topPadding = contentTop,
-                        onOpenDetail = { selectedMediaId = it },
-                        onRandomPick = { showRandomSheet = true }
-                    )
-                    NavTab.WATCHLIST -> WatchlistScreen(
-                        payload = payload,
-                        activeFilter = watchlistFilter,
-                        favoritesOnly = favoritesOnly,
-                        sortOption = sortOption,
-                        topPadding = contentTop,
-                        onSelectFilter = viewModel::setWatchlistFilter,
-                        onToggleFavoritesOnly = viewModel::setFavoritesOnly,
-                        onSelectSort = viewModel::setSortOption,
-                        onOpenDetail = { selectedMediaId = it }
-                    )
-                    NavTab.LISTS -> ListsScreen(
-                        payload = payload,
-                        selectedMixGenres = mixGenres,
-                        topPadding = contentTop,
-                        onToggleMixGenre = viewModel::toggleGenreForMix,
-                        onCreateList = viewModel::createList,
-                        onOpenDetail = { selectedMediaId = it }
-                    )
-                    NavTab.SETTINGS -> SettingsScreen(
-                        settings = settings,
-                        topPadding = contentTop,
-                        onUpdateSettings = viewModel::updateSettings,
-                        onExportBackup = viewModel::exportBackup,
-                        onImportBackup = viewModel::importBackup,
-                        onShowMessage = { msg ->
-                            scope.launch { snackbarHostState.showSnackbar(msg) }
-                        }
-                    )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .spectraBottomBlur()
+            ) {
+                Crossfade(targetState = activeTab, label = "tabCrossfade") { tab ->
+                    when (tab) {
+                        "watchlist" -> WatchlistScreen(
+                            payload = payload,
+                            activeFilter = watchlistFilter,
+                            favoritesOnly = favoritesOnly,
+                            sortOption = sortOption,
+                            topPadding = contentTop,
+                            onSelectFilter = viewModel::setWatchlistFilter,
+                            onToggleFavoritesOnly = viewModel::setFavoritesOnly,
+                            onSelectSort = viewModel::setSortOption,
+                            onOpenDetail = { selectedMediaId = it }
+                        )
+                        "lists" -> ListsScreen(
+                            payload = payload,
+                            selectedMixGenres = mixGenres,
+                            topPadding = contentTop,
+                            onToggleMixGenre = viewModel::toggleGenreForMix,
+                            onCreateList = viewModel::createList,
+                            onOpenDetail = { selectedMediaId = it }
+                        )
+                        "settings" -> SettingsScreen(
+                            settings = settings,
+                            topPadding = contentTop,
+                            onUpdateSettings = viewModel::updateSettings,
+                            onExportBackup = viewModel::exportBackup,
+                            onImportBackup = viewModel::importBackup,
+                            onShowMessage = { msg ->
+                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                            }
+                        )
+                        else -> HomeScreen(
+                            payload = payload,
+                            topPadding = contentTop,
+                            onOpenDetail = { selectedMediaId = it },
+                            onRandomPick = { showRandomSheet = true }
+                        )
+                    }
                 }
             }
         }
 
         // Spectra Petal Predictive Back Detail Layer
+        val detailItem = remember(selectedMediaId, payload.items) {
+            selectedMediaId?.let { id -> payload.items.find { it.id == id } }
+        }
         selectedMediaId?.let { id ->
             MediaDetailScreen(
                 mediaId = id,
@@ -252,6 +234,43 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
                 onDelete = viewModel::removeMedia
             )
         }
+
+        // Spectra Floating Bottom Nav Bar (morphs into Detail Back Mode on MediaDetailScreen)
+        SpectraFloatingNavBar(
+            currentRoute = activeTab,
+            detailTitle = detailItem?.title,
+            searchActive = showSearchSheet,
+            showLabels = true,
+            onNavigateHome = {
+                selectedMediaId = null
+                activeTab = "home"
+            },
+            onNavigateWatchlist = {
+                selectedMediaId = null
+                activeTab = "watchlist"
+            },
+            onNavigateLists = {
+                selectedMediaId = null
+                activeTab = "lists"
+            },
+            onNavigateSettings = {
+                selectedMediaId = null
+                activeTab = "settings"
+            },
+            onBack = { selectedMediaId = null },
+            onSearch = { showSearchSheet = !showSearchSheet },
+            onRandomPick = {
+                if (mixGenres.isNotEmpty()) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Generated Mix for ${mixGenres.size} genres")
+                    }
+                    viewModel.clearGenreMix()
+                } else {
+                    showRandomSheet = true
+                }
+            },
+            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+        )
 
         if (showSearchSheet) {
             SearchBottomSheet(
