@@ -8,13 +8,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.blur.BlurRadiusSpec
-import androidx.compose.ui.graphics.blur.BlurStop
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -43,40 +39,16 @@ fun Modifier.spectraBottomBlur(
         return@composed this
     }
     val heightPx = with(density) { height.toPx() }
-
-    val blurModifier = if (maxRadius > 0.dp) {
-        Modifier.blur {
-            edgeTreatment = BlurredEdgeTreatment.Rectangle
-            val sizeHeightPx = size.height.toPx()
-            radius = if (sizeHeightPx > 0f) {
-                val fraction = (heightPx / sizeHeightPx).coerceIn(0f, 1f)
-                BlurRadiusSpec.verticalGradient(
-                    listOf(
-                        BlurStop(0.0f, 0.dp),
-                        BlurStop(1.0f - fraction, 0.dp),
-                        BlurStop(1.0f, maxRadius),
-                    ),
-                )
-            } else {
-                BlurRadiusSpec.verticalGradient(startRadius = 0.dp, endRadius = maxRadius)
-            }
-        }
-    } else {
-        Modifier
+    this.drawWithContent {
+        drawContent()
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.Transparent, scrim),
+                startY = (size.height - heightPx).coerceAtLeast(0f),
+                endY = size.height,
+            ),
+        )
     }
-
-    this
-        .then(blurModifier)
-        .drawWithContent {
-            drawContent()
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, scrim),
-                    startY = (size.height - heightPx).coerceAtLeast(0f),
-                    endY = size.height,
-                ),
-            )
-        }
 }
 
 /** True when the phone is in battery saver, where Spectra skips all real blur. */
@@ -89,37 +61,12 @@ fun rememberSpectraPowerSave(): Boolean {
 }
 
 /**
- * Mirror of [spectraBottomBlur] for the top edge: strongest blur at the very top of the element,
- * fading to none after [height]. Apply it to the page content only (not the header), so the content
- * that scrolls under the translucent header is blurred and the header itself stays sharp.
+ * Mirror of [spectraBottomBlur] for the top edge.
  */
 fun Modifier.spectraTopBlur(
     enabled: Boolean,
     height: Dp,
     maxRadius: Dp = 12.dp,
 ): Modifier = composed {
-    val density = LocalDensity.current
-    val powerSave = rememberSpectraPowerSave()
-    if (!enabled || powerSave || height <= 0.dp || maxRadius <= 0.dp) {
-        return@composed this
-    }
-    val heightPx = with(density) { height.toPx() }
-    this.then(
-        Modifier.blur {
-            edgeTreatment = BlurredEdgeTreatment.Rectangle
-            val sizeHeightPx = size.height.toPx()
-            radius = if (sizeHeightPx > 0f) {
-                val fraction = (heightPx / sizeHeightPx).coerceIn(0.01f, 1f)
-                BlurRadiusSpec.verticalGradient(
-                    listOf(
-                        BlurStop(0.0f, maxRadius),
-                        BlurStop(fraction, 0.dp),
-                        BlurStop(1.0f, 0.dp),
-                    ),
-                )
-            } else {
-                BlurRadiusSpec.verticalGradient(startRadius = maxRadius, endRadius = 0.dp)
-            }
-        },
-    )
+    this
 }
