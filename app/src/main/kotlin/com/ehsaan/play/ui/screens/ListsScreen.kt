@@ -92,14 +92,14 @@ fun ListsScreen(
                     PetalFilterChip(
                         selected = subMode == 0,
                         onClick = { subMode = 0 },
-                        label = "Collections",
-                        leadingIcon = Icons.Rounded.Layers
+                        label = { Text("Collections") },
+                        leadingIcon = { Icon(Icons.Rounded.Layers, null, modifier = Modifier.size(16.dp)) }
                     )
                     PetalFilterChip(
                         selected = subMode == 1,
                         onClick = { subMode = 1 },
-                        label = "Trending Genres",
-                        leadingIcon = Icons.Rounded.AutoAwesome
+                        label = { Text("Trending Genres") },
+                        leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(16.dp)) }
                     )
                 }
                 if (subMode == 0) {
@@ -117,45 +117,50 @@ fun ListsScreen(
         if (subMode == 0) {
             if (payload.lists.isEmpty()) {
                 item {
-                    PetalHeroCard(
-                        title = "No custom collections yet",
-                        subtitle = "Create themed cinema shelves to organize your movies and series.",
-                        icon = Icons.Rounded.Layers
-                    )
+                    PetalHeroCard {
+                        Icon(Icons.Rounded.Layers, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.height(8.dp))
+                        Text("No custom collections yet", style = PetalText.rowTitle)
+                        Text(
+                            "Create themed cinema shelves to organize your movies and series.",
+                            style = PetalText.rowSubtitle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             } else {
                 item {
                     PetalSectionLabel("Custom Shelves")
                 }
                 item {
-                    PetalGroup {
-                        payload.lists.forEachIndexed { idx, list ->
-                            val pos = when {
-                                payload.lists.size == 1 -> PetalGroupPosition.SINGLE
-                                idx == 0 -> PetalGroupPosition.TOP
-                                idx == payload.lists.lastIndex -> PetalGroupPosition.BOTTOM
-                                else -> PetalGroupPosition.MIDDLE
-                            }
-                            PetalGroupNavigationRow(
-                                title = list.name,
-                                subtitle = list.description.ifBlank { "${list.itemIds.size} titles" },
-                                icon = Icons.Rounded.Layers,
-                                badgeVariant = PetalBadgeVariant.PRIMARY,
-                                badgeText = "${list.itemIds.size}",
-                                position = pos,
-                                onClick = { selectedListId = list.id }
-                            )
-                        }
+                    PetalGroup(rowCount = payload.lists.size) { idx, pos ->
+                        val list = payload.lists[idx]
+                        PetalGroupNavigationRow(
+                            title = list.name,
+                            subtitle = list.description.ifBlank { "${list.itemIds.size} titles" },
+                            icon = Icons.Rounded.Layers,
+                            variant = PetalBadgeVariant.PRIMARY,
+                            position = pos,
+                            trailing = {
+                                Text("${list.itemIds.size}", style = PetalText.badge, color = MaterialTheme.colorScheme.primary)
+                            },
+                            onClick = { selectedListId = list.id }
+                        )
                     }
                 }
             }
         } else {
             item {
-                PetalHeroCard(
-                    title = "Genre Mix Mode",
-                    subtitle = "Long-press any genre card below to activate the Scalloped Nav Bar Liquid Morph Mix Mode.",
-                    icon = Icons.Rounded.AutoAwesome
-                )
+                PetalHeroCard {
+                    Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text("Genre Mix Mode", style = PetalText.rowTitle)
+                    Text(
+                        "Long-press any genre card below to activate the Scalloped Nav Bar Liquid Morph Mix Mode.",
+                        style = PetalText.rowSubtitle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             items(LibraryRepository.CURATED_GENRES, key = { it.id }) { genre ->
                 val isSelected = genre.id in selectedMixGenres
@@ -259,25 +264,18 @@ fun ListsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    PetalGroup {
-                        listItems.forEachIndexed { idx, item ->
-                            val pos = when {
-                                listItems.size == 1 -> PetalGroupPosition.SINGLE
-                                idx == 0 -> PetalGroupPosition.TOP
-                                idx == listItems.lastIndex -> PetalGroupPosition.BOTTOM
-                                else -> PetalGroupPosition.MIDDLE
+                    PetalGroup(rowCount = listItems.size) { idx, pos ->
+                        val item = listItems[idx]
+                        PetalGroupNavigationRow(
+                            title = item.title,
+                            subtitle = "${item.type.label} • ${item.year}",
+                            icon = Icons.Rounded.Layers,
+                            position = pos,
+                            onClick = {
+                                selectedListId = null
+                                onOpenDetail(item.id)
                             }
-                            PetalGroupNavigationRow(
-                                title = item.title,
-                                subtitle = "${item.type.label} • ${item.year}",
-                                icon = Icons.Rounded.Layers,
-                                position = pos,
-                                onClick = {
-                                    selectedListId = null
-                                    onOpenDetail(item.id)
-                                }
-                            )
-                        }
+                        )
                     }
                 }
                 Spacer(Modifier.height(16.dp))

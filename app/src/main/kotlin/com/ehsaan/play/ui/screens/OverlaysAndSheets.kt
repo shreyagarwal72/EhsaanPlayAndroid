@@ -115,7 +115,7 @@ fun SearchBottomSheet(
                         title = item.title,
                         subtitle = "${item.type.label} • ${item.year}",
                         icon = Icons.Rounded.Movie,
-                        badgeVariant = PetalBadgeVariant.PRIMARY,
+                        variant = PetalBadgeVariant.PRIMARY,
                         position = when {
                             localMatches.size == 1 -> PetalGroupPosition.SINGLE
                             idx == 0 -> PetalGroupPosition.TOP
@@ -139,7 +139,7 @@ fun SearchBottomSheet(
                         title = item.title,
                         subtitle = "${item.type.label} • ${item.year} — Tap to add",
                         icon = Icons.Rounded.Add,
-                        badgeVariant = PetalBadgeVariant.TERTIARY,
+                        variant = PetalBadgeVariant.TERTIARY,
                         position = when {
                             remoteResults.size == 1 -> PetalGroupPosition.SINGLE
                             idx == 0 -> PetalGroupPosition.TOP
@@ -196,16 +196,25 @@ fun ImdbImportBottomSheet(
         }
         previewItem?.let { item ->
             Spacer(Modifier.height(14.dp))
-            PetalHeroCard(
-                title = "${item.title} (${item.year})",
-                subtitle = item.overview.ifBlank { "${item.type.label} • IMDb ${item.rating}" },
-                icon = Icons.Rounded.Movie,
-                actionLabel = "Add to Watchlist",
-                onAction = {
-                    onAddItem(item)
-                    onDismiss()
+            PetalHeroCard {
+                Text("${item.title} (${item.year})", style = PetalText.rowTitle)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    item.overview.ifBlank { "${item.type.label} • IMDb ${item.rating}" },
+                    style = PetalText.rowSubtitle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                PetalButton(
+                    onClick = {
+                        onAddItem(item)
+                        onDismiss()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Add to Watchlist")
                 }
-            )
+            }
         }
         Spacer(Modifier.height(16.dp))
     }
@@ -226,16 +235,25 @@ fun RandomPickBottomSheet(
             Text("Your library is empty. Add titles first!")
         } else {
             val current = picked!!
-            PetalHeroCard(
-                title = current.title,
-                subtitle = "${current.type.label} • ${current.year}\n${current.overview}",
-                icon = Icons.Rounded.AutoAwesome,
-                actionLabel = "Open Title",
-                onAction = {
-                    onOpenDetail(current.id)
-                    onDismiss()
+            PetalHeroCard {
+                Text(current.title, style = PetalText.rowTitle)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "${current.type.label} • ${current.year}\n${current.overview}",
+                    style = PetalText.rowSubtitle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                PetalButton(
+                    onClick = {
+                        onOpenDetail(current.id)
+                        onDismiss()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Open Title")
                 }
-            )
+            }
             Spacer(Modifier.height(12.dp))
             PetalTonalButton(
                 onClick = { picked = items.randomOrNull() },
@@ -258,16 +276,28 @@ fun SwapNavBottomSheet(
         onDismissRequest = onDismiss,
         title = "Swap Search & Lists"
     ) {
-        PetalHeroCard(
-            title = if (swapSearchAndLists) "Move Lists back to Bottom Bar?" else "Move Search to Bottom Bar?",
-            subtitle = "This swaps the Search button in the top header with the Lists tab in the scalloped bottom navbar.",
-            icon = Icons.Rounded.SwapHoriz,
-            actionLabel = "Swap Now",
-            onAction = {
-                onConfirmSwap()
-                onDismiss()
+        PetalHeroCard {
+            Text(
+                if (swapSearchAndLists) "Move Lists back to Bottom Bar?" else "Move Search to Bottom Bar?",
+                style = PetalText.rowTitle
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "This swaps the Search button in the top header with the Lists tab in the scalloped bottom navbar.",
+                style = PetalText.rowSubtitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(12.dp))
+            PetalButton(
+                onClick = {
+                    onConfirmSwap()
+                    onDismiss()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Swap Now")
             }
-        )
+        }
         Spacer(Modifier.height(16.dp))
     }
 }

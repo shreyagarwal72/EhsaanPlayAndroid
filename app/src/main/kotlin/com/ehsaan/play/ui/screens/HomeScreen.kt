@@ -259,34 +259,34 @@ fun HomeScreen(
         // 4. Cinema Shelf Containment Stats
         item {
             PetalSettingsSection(title = "Your Cinema Shelf") {
-                PetalGroup {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     PetalGroupStatRow(
-                        title = "Total Library",
-                        value = "${payload.items.size}",
                         icon = Icons.Rounded.Movie,
-                        badgeVariant = PetalBadgeVariant.PRIMARY,
+                        label = "Total Library",
+                        value = "${payload.items.size}",
+                        variant = PetalBadgeVariant.PRIMARY,
                         position = PetalGroupPosition.TOP,
                         subtitle = "${payload.items.count { it.type == MediaType.MOVIE }} movies, ${payload.items.count { it.type == MediaType.TV }} series"
                     )
                     PetalGroupStatRow(
-                        title = "Watchlist Queue",
-                        value = "$totalWatchlist",
                         icon = Icons.Rounded.Bookmark,
-                        badgeVariant = PetalBadgeVariant.SECONDARY,
+                        label = "Watchlist Queue",
+                        value = "$totalWatchlist",
+                        variant = PetalBadgeVariant.SECONDARY,
                         position = PetalGroupPosition.MIDDLE
                     )
                     PetalGroupStatRow(
-                        title = "Completed",
-                        value = "$totalWatched",
                         icon = Icons.Rounded.CheckCircle,
-                        badgeVariant = PetalBadgeVariant.TERTIARY,
+                        label = "Completed",
+                        value = "$totalWatched",
+                        variant = PetalBadgeVariant.TERTIARY,
                         position = PetalGroupPosition.MIDDLE
                     )
                     PetalGroupStatRow(
-                        title = "Favorites",
-                        value = "$totalFavorites",
                         icon = Icons.Rounded.Favorite,
-                        badgeVariant = PetalBadgeVariant.NEUTRAL,
+                        label = "Favorites",
+                        value = "$totalFavorites",
+                        variant = PetalBadgeVariant.SURFACE_TONAL,
                         position = PetalGroupPosition.BOTTOM,
                         onClick = onRandomPick
                     )

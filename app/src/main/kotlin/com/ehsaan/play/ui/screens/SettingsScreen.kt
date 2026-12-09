@@ -100,8 +100,8 @@ fun SettingsScreen(
                             PetalFilterChip(
                                 selected = settings.baseThemeId == mode.id,
                                 onClick = { onUpdateSettings { it.copy(baseThemeId = mode.id) } },
-                                label = mode.label,
-                                leadingIcon = Icons.Rounded.DarkMode
+                                label = { Text(mode.label) },
+                                leadingIcon = { Icon(Icons.Rounded.DarkMode, null, modifier = Modifier.size(16.dp)) }
                             )
                         }
                     }
@@ -139,12 +139,12 @@ fun SettingsScreen(
                         }
                     }
 
-                    PetalGroup {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         PetalGroupNavigationRow(
                             title = "Custom Color Studio",
                             subtitle = settings.customPrimaryHex.ifBlank { "Pick custom seed hex" },
                             icon = Icons.Rounded.ColorLens,
-                            badgeVariant = PetalBadgeVariant.PRIMARY,
+                            variant = PetalBadgeVariant.PRIMARY,
                             position = PetalGroupPosition.TOP,
                             onClick = { showColorPicker = true }
                         )
@@ -188,7 +188,7 @@ fun SettingsScreen(
         // 2. Navigation & Layout Tweaks (FancySliders)
         item {
             PetalSettingsSection(title = "Navigation & Tweaks") {
-                PetalGroup {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     PetalSettingsToggleRow(
                         title = "Swap Search & Lists",
                         subtitle = "Move Search into the scalloped bottom navbar",
@@ -199,6 +199,7 @@ fun SettingsScreen(
                     )
                     PetalSettingsToggleRow(
                         title = "Auto-Hide Header on Scroll",
+                        subtitle = "Collapse header when scrolling down",
                         checked = settings.autoHideHeader,
                         onCheckedChange = { v -> onUpdateSettings { it.copy(autoHideHeader = v) } },
                         icon = Icons.Rounded.Tune,
@@ -206,6 +207,7 @@ fun SettingsScreen(
                     )
                     PetalSettingsToggleRow(
                         title = "Auto-Hide Bottom Navbar",
+                        subtitle = "Slide down scalloped dock on scroll",
                         checked = settings.autoHideNavBar,
                         onCheckedChange = { v -> onUpdateSettings { it.copy(autoHideNavBar = v) } },
                         icon = Icons.Rounded.Tune,
@@ -245,12 +247,12 @@ fun SettingsScreen(
         // 3. API Keys & Backup
         item {
             PetalSettingsSection(title = "Providers & Backup") {
-                PetalGroup {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     PetalGroupNavigationRow(
                         title = "TMDB / OMDb / Gemini Keys",
                         subtitle = if (settings.tmdbApiKey.isNotBlank() || settings.omdbApiKey.isNotBlank()) "Configured" else "Tap to configure",
                         icon = Icons.Rounded.Key,
-                        badgeVariant = PetalBadgeVariant.SECONDARY,
+                        variant = PetalBadgeVariant.SECONDARY,
                         position = PetalGroupPosition.TOP,
                         onClick = { showApiKeysSheet = true }
                     )
@@ -258,7 +260,7 @@ fun SettingsScreen(
                         title = "Export JSON Backup",
                         subtitle = "Copy full Ehsaan Play library to clipboard",
                         icon = Icons.Rounded.Backup,
-                        badgeVariant = PetalBadgeVariant.TERTIARY,
+                        variant = PetalBadgeVariant.TERTIARY,
                         position = PetalGroupPosition.MIDDLE,
                         onClick = {
                             scope.launch {
@@ -272,7 +274,7 @@ fun SettingsScreen(
                         title = "Restore JSON Backup",
                         subtitle = "Import Ehsaan Play backup JSON",
                         icon = Icons.Rounded.Restore,
-                        badgeVariant = PetalBadgeVariant.NEUTRAL,
+                        variant = PetalBadgeVariant.SURFACE_TONAL,
                         position = PetalGroupPosition.BOTTOM,
                         onClick = { showImportSheet = true }
                     )

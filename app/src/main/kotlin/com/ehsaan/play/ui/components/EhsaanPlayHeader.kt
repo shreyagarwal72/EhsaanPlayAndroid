@@ -51,11 +51,10 @@ import androidx.compose.ui.unit.sp
 import androidx.graphics.shapes.toPath
 import com.ehsaan.play.ui.m3e.ExpressiveButtonPreset
 import com.ehsaan.play.ui.m3e.HeaderActionIcon
-import com.ehsaan.play.ui.m3e.LocalExpressiveShapesEnabled
-import com.ehsaan.play.ui.m3e.LocalHeaderExpressiveEnabled
+import com.ehsaan.play.ui.m3e.PetalHeaderState
+import com.ehsaan.play.ui.m3e.PetalShapeState
 import com.ehsaan.play.ui.m3e.PetalText
 import com.ehsaan.play.ui.m3e.SmoothRoundedShape
-import com.ehsaan.play.ui.m3e.SpectraHeaderMetrics
 import com.ehsaan.play.ui.m3e.expressivePresetPolygon
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -72,8 +71,8 @@ fun EhsaanPlayHeader(
     containerAlpha: Float = 0.96f
 ) {
     val scheme = MaterialTheme.colorScheme
-    val expressive = LocalHeaderExpressiveEnabled.current
-    val shapesEnabled = LocalExpressiveShapesEnabled.current
+    val expressive = PetalHeaderState.enabled
+    val shapesEnabled = PetalShapeState.enabled
     val haptics = LocalHapticFeedback.current
 
     val shape = SmoothRoundedShape(bottomStart = if (expressive) 32.dp else 24.dp, bottomEnd = if (expressive) 32.dp else 24.dp)

@@ -233,11 +233,17 @@ fun MediaDetailScreen(
                                 PetalFilterChip(
                                     selected = state.status == status,
                                     onClick = { onSetStatus(item.id, status) },
-                                    label = status.label,
-                                    leadingIcon = when (status) {
-                                        WatchStatus.WATCHLIST -> Icons.Rounded.Bookmark
-                                        WatchStatus.IN_PROGRESS -> Icons.Rounded.PlayArrow
-                                        WatchStatus.WATCHED -> Icons.Rounded.CheckCircle
+                                    label = { Text(status.label) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = when (status) {
+                                                WatchStatus.WATCHLIST -> Icons.Rounded.Bookmark
+                                                WatchStatus.IN_PROGRESS -> Icons.Rounded.PlayArrow
+                                                WatchStatus.WATCHED -> Icons.Rounded.CheckCircle
+                                            },
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
                                 )
                             }
@@ -248,12 +254,11 @@ fun MediaDetailScreen(
                 // Wavy Expressive Progress Slider + TV Episode Tracker
                 item {
                     PetalSettingsSection(title = "Progress") {
-                        PetalGroup {
-                            Surface(
-                                shape = RoundedCornerShape(24.dp),
-                                color = scheme.surfaceContainerHigh,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = scheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                                 Column(
                                     modifier = Modifier.padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -306,14 +311,13 @@ fun MediaDetailScreen(
                                     }
                                 }
                             }
-                        }
                     }
                 }
 
                 // Cinema Journal (FancySlider Rating + RatingTags)
                 item {
                     PetalSettingsSection(title = "Cinema Journal") {
-                        PetalGroup {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Surface(
                                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
                                 color = scheme.surfaceContainerHigh,
@@ -345,7 +349,7 @@ fun MediaDetailScreen(
                                         PetalFilterChip(
                                             selected = state.ratingTag == tag,
                                             onClick = { onSetRatingTag(item.id, tag) },
-                                            label = tag.label
+                                            label = { Text(tag.label) }
                                         )
                                     }
                                 }
@@ -392,21 +396,21 @@ fun MediaDetailScreen(
 
                 // Metadata & Delete
                 item {
-                    PetalGroup {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         if (item.rating > 0.0) {
                             PetalGroupStatRow(
-                                title = "Community Rating",
-                                value = String.format("%.1f", item.rating),
                                 icon = Icons.Rounded.Star,
-                                badgeVariant = PetalBadgeVariant.PRIMARY,
+                                label = "Community Rating",
+                                value = String.format("%.1f", item.rating),
+                                variant = PetalBadgeVariant.PRIMARY,
                                 position = PetalGroupPosition.TOP
                             )
                         }
                         PetalGroupStatRow(
-                            title = "Remove from Library",
-                            value = "",
                             icon = Icons.Rounded.Delete,
-                            badgeVariant = PetalBadgeVariant.DANGER,
+                            label = "Remove from Library",
+                            value = "",
+                            variant = PetalBadgeVariant.ERROR,
                             position = if (item.rating > 0.0) PetalGroupPosition.BOTTOM else PetalGroupPosition.SINGLE,
                             onClick = {
                                 onDelete(item.id)
@@ -427,22 +431,16 @@ fun MediaDetailScreen(
             if (payload.lists.isEmpty()) {
                 Text("No collections yet. Create one in the Lists tab.")
             } else {
-                PetalGroup {
-                    payload.lists.forEachIndexed { idx, list ->
-                        val pos = when {
-                            payload.lists.size == 1 -> PetalGroupPosition.SINGLE
-                            idx == 0 -> PetalGroupPosition.TOP
-                            idx == payload.lists.lastIndex -> PetalGroupPosition.BOTTOM
-                            else -> PetalGroupPosition.MIDDLE
-                        }
-                        PetalGroupCheckboxRow(
-                            title = list.name,
-                            subtitle = "${list.itemIds.size} titles",
-                            checked = item.id in list.itemIds,
-                            onCheckedChange = { onToggleList(list.id, item.id) },
-                            position = pos
-                        )
-                    }
+                PetalGroup(rowCount = payload.lists.size) { idx, pos ->
+                    val list = payload.lists[idx]
+                    PetalGroupCheckboxRow(
+                        icon = Icons.Rounded.Layers,
+                        title = list.name,
+                        subtitle = "${list.itemIds.size} titles",
+                        checked = item.id in list.itemIds,
+                        onCheckedChange = { onToggleList(list.id, item.id) },
+                        position = pos
+                    )
                 }
             }
             Spacer(Modifier.navigationBarsPadding().height(16.dp))

@@ -43,6 +43,7 @@ import com.ehsaan.play.ui.m3e.PetalGroupPosition
 import com.ehsaan.play.ui.m3e.PetalGroupRadioRow
 import com.ehsaan.play.ui.m3e.PetalHeroCard
 import com.ehsaan.play.ui.m3e.PetalSectionLabel
+import com.ehsaan.play.ui.m3e.PetalText
 import com.ehsaan.play.ui.m3e.PetalTonalButton
 import com.ehsaan.play.ui.m3e.spectraNavBarContentPadding
 
@@ -117,8 +118,10 @@ fun WatchlistScreen(
                                 onSelectFilter(null)
                                 onToggleFavoritesOnly(false)
                             },
-                            label = "All",
-                            leadingIcon = if (activeFilter == null && !favoritesOnly) Icons.Rounded.Check else null
+                            label = { Text("All") },
+                            leadingIcon = if (activeFilter == null && !favoritesOnly) {
+                                { Icon(Icons.Rounded.Check, null, modifier = Modifier.size(16.dp)) }
+                            } else null
                         )
                     }
                     items(WatchStatus.entries.size) { idx ->
@@ -126,16 +129,18 @@ fun WatchlistScreen(
                         PetalFilterChip(
                             selected = activeFilter == status,
                             onClick = { onSelectFilter(if (activeFilter == status) null else status) },
-                            label = status.label,
-                            leadingIcon = if (activeFilter == status) Icons.Rounded.Check else null
+                            label = { Text(status.label) },
+                            leadingIcon = if (activeFilter == status) {
+                                { Icon(Icons.Rounded.Check, null, modifier = Modifier.size(16.dp)) }
+                            } else null
                         )
                     }
                     item {
                         PetalFilterChip(
                             selected = favoritesOnly,
                             onClick = { onToggleFavoritesOnly(!favoritesOnly) },
-                            label = "Favorites",
-                            leadingIcon = Icons.Rounded.Favorite
+                            label = { Text("Favorites") },
+                            leadingIcon = { Icon(Icons.Rounded.Favorite, null, modifier = Modifier.size(16.dp)) }
                         )
                     }
                 }
@@ -144,11 +149,21 @@ fun WatchlistScreen(
 
         if (filteredItems.isEmpty()) {
             item(span = { GridItemSpan(columns) }) {
-                PetalHeroCard(
-                    title = "No titles match this filter",
-                    subtitle = "Switch filters above or search for new movies and series to add.",
-                    icon = Icons.Rounded.Bookmark
-                )
+                PetalHeroCard {
+                    Icon(
+                        imageVector = Icons.Rounded.Bookmark,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text("No titles match this filter", style = PetalText.rowTitle)
+                    Text(
+                        "Switch filters above or search for new movies and series to add.",
+                        style = PetalText.rowSubtitle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         } else {
             items(filteredItems, key = { it.id }) { item ->
@@ -165,24 +180,18 @@ fun WatchlistScreen(
             onDismissRequest = { showSortSheet = false },
             title = "Sort Watchlist"
         ) {
-            PetalGroup {
-                SortOption.entries.forEachIndexed { idx, opt ->
-                    val pos = when {
-                        SortOption.entries.size == 1 -> PetalGroupPosition.SINGLE
-                        idx == 0 -> PetalGroupPosition.TOP
-                        idx == SortOption.entries.lastIndex -> PetalGroupPosition.BOTTOM
-                        else -> PetalGroupPosition.MIDDLE
-                    }
-                    PetalGroupRadioRow(
-                        title = opt.label,
-                        selected = sortOption == opt,
-                        onSelect = {
-                            onSelectSort(opt)
-                            showSortSheet = false
-                        },
-                        position = pos
-                    )
-                }
+            PetalGroup(rowCount = SortOption.entries.size) { idx, pos ->
+                val opt = SortOption.entries[idx]
+                PetalGroupRadioRow(
+                    icon = Icons.Rounded.Sort,
+                    title = opt.label,
+                    selected = sortOption == opt,
+                    onClick = {
+                        onSelectSort(opt)
+                        showSortSheet = false
+                    },
+                    position = pos
+                )
             }
             Spacer(Modifier.height(16.dp))
         }
