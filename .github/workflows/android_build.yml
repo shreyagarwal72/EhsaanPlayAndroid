@@ -33,8 +33,25 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build R8 Shrunk Release APK
-        run: ./gradlew assembleRelease --no-daemon
+      - name: Build Signed R8 Shrunk Release APK
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          KEY_ALIAS: ${{ secrets.ALIAS }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$SIGNING_KEY" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing required signing secrets (SIGNING_KEY, ALIAS, KEY_STORE_PASSWORD, KEY_PASSWORD)."
+            exit 1
+          fi
+          echo "$SIGNING_KEY" | base64 -d > /tmp/signing.keystore
+          ./gradlew assembleRelease \
+            -PRELEASE_STORE_FILE=/tmp/signing.keystore \
+            -PRELEASE_STORE_PASSWORD="$KEY_STORE_PASSWORD" \
+            -PRELEASE_KEY_ALIAS="$KEY_ALIAS" \
+            -PRELEASE_KEY_PASSWORD="$KEY_PASSWORD" \
+            --no-daemon
+          rm -f /tmp/signing.keystore
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
