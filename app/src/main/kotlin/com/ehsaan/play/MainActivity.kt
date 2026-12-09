@@ -47,6 +47,8 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ehsaan.play.data.model.WatchStatus
 import com.ehsaan.play.ui.components.EhsaanPlayHeader
+import com.ehsaan.play.ui.m3e.AppFont
+import com.ehsaan.play.ui.m3e.GSFlexPreset
 import com.ehsaan.play.ui.m3e.LocalSpectraAnimatedScope
 import com.ehsaan.play.ui.m3e.LocalSpectraSharedScope
 import com.ehsaan.play.ui.m3e.PetalBottomSheet
@@ -94,6 +96,12 @@ class MainActivity : ComponentActivity() {
             val colorScheme = remember(settings.colorSchemeId) {
                 EhsaanColorScheme.entries.find { it.id == settings.colorSchemeId } ?: EhsaanColorScheme.ORANGE
             }
+            val appFont = remember(settings.appFontId) {
+                runCatching { AppFont.valueOf(settings.appFontId) }.getOrDefault(AppFont.SPECTRA)
+            }
+            val fontPreset = remember(settings.fontPresetId) {
+                runCatching { GSFlexPreset.valueOf(settings.fontPresetId) }.getOrDefault(GSFlexPreset.SIGNATURE)
+            }
 
             EhsaanPlayTheme(
                 baseTheme = baseTheme,
@@ -101,6 +109,8 @@ class MainActivity : ComponentActivity() {
                 dynamicColor = settings.dynamicColor,
                 bloomEnabled = settings.bloomEnabled,
                 customPrimaryHex = settings.customPrimaryHex,
+                appFont = appFont,
+                fontPreset = fontPreset,
                 expressiveShapesEnabled = settings.expressiveShapesEnabled,
                 expressiveHeaderEnabled = settings.expressiveHeaderEnabled,
                 iconStyleSolid = settings.iconStyleSolid
@@ -134,6 +144,9 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
     val genreTopTitle by viewModel.genreTopTitle.collectAsStateWithLifecycle()
     val genreTopItems by viewModel.genreTopItems.collectAsStateWithLifecycle()
     val genreTopLoading by viewModel.genreTopLoading.collectAsStateWithLifecycle()
+    val genreTopNotice by viewModel.genreTopNotice.collectAsStateWithLifecycle()
+    val personDetails by viewModel.personDetails.collectAsStateWithLifecycle()
+    val personLoading by viewModel.personLoading.collectAsStateWithLifecycle()
 
     var activeTab by remember { mutableStateOf("home") }
     var detailStack by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -232,6 +245,7 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
                                         onToggleFavoritesOnly = viewModel::setFavoritesOnly,
                                         onSelectSort = viewModel::setSortOption,
                                         onBatchSetStatus = viewModel::batchSetStatus,
+                                        onBatchAddToList = viewModel::batchAddToList,
                                         onBatchRemove = viewModel::batchRemove,
                                         onOpenDetail = ::openMediaDetail
                                     )
@@ -241,6 +255,7 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
                                         genreTopTitle = genreTopTitle,
                                         genreTopItems = genreTopItems,
                                         genreTopLoading = genreTopLoading,
+                                        genreTopNotice = genreTopNotice,
                                         topPadding = stableContentTop,
                                         onToggleMixGenre = viewModel::toggleGenreForMix,
                                         onOpenGenreTop = viewModel::generateGenreTop,
@@ -263,8 +278,10 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
                                         topPadding = stableContentTop,
                                         onUpdateSettings = viewModel::updateSettings,
                                         onExportBackup = viewModel::exportBackup,
+                                        onExportTransferCode = viewModel::exportTransferCode,
                                         onImportBackup = viewModel::importBackup,
                                         onSyncSupabase = viewModel::syncToSupabase,
+                                        onPullSupabase = viewModel::pullFromSupabase,
                                         onGenerateQr = { viewModel.generateQrBitmap(it) },
                                         onOpenStartGuide = { showStartGuide = true },
                                         onShowMessage = { msg ->
@@ -280,6 +297,7 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
                                         onRefresh = { viewModel.refreshTrendingIfConfigured() },
                                         onOpenDetail = ::openMediaDetail,
                                         onAddExploreItem = { item, st, fav -> viewModel.upsertMediaAndState(item, st, fav) },
+                                        onRecordDailySwipe = viewModel::recordDailySwipe,
                                         onToggleSection = viewModel::toggleHomeSectionVisibility,
                                         onMoveSection = viewModel::moveHomeSection,
                                         onRandomPick = { showRandomSheet = true }
@@ -323,7 +341,15 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
                             MediaDetailScreen(
                                 mediaId = mediaId,
                                 payload = payload,
+                                personDetails = personDetails,
+                                personLoading = personLoading,
                                 onEnrich = viewModel::enrichMediaDetails,
+                                onLoadPerson = viewModel::loadPersonDetails,
+                                onClearPerson = viewModel::clearPersonDetails,
+                                onOpenCredit = { credit ->
+                                    viewModel.upsertMediaAndState(credit, WatchStatus.WATCHLIST)
+                                    openMediaDetail(credit.id)
+                                },
                                 onBack = ::popMediaDetail,
                                 onToggleFavorite = viewModel::toggleFavorite,
                                 onSetStatus = viewModel::setWatchStatus,

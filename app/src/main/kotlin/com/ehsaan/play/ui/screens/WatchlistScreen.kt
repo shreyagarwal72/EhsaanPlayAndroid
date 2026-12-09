@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,6 +58,7 @@ import com.ehsaan.play.ui.m3e.ExpressiveScrollBar
 import com.ehsaan.play.ui.m3e.PetalBottomSheet
 import com.ehsaan.play.ui.m3e.PetalFilterChip
 import com.ehsaan.play.ui.m3e.PetalGroup
+import com.ehsaan.play.ui.m3e.PetalGroupNavigationRow
 import com.ehsaan.play.ui.m3e.PetalGroupRadioRow
 import com.ehsaan.play.ui.m3e.PetalHeroCard
 import com.ehsaan.play.ui.m3e.PetalSectionLabel
@@ -80,12 +82,14 @@ fun WatchlistScreen(
     onToggleFavoritesOnly: (Boolean) -> Unit,
     onSelectSort: (SortOption) -> Unit,
     onBatchSetStatus: (Set<String>, WatchStatus) -> Unit,
+    onBatchAddToList: (String, Set<String>) -> Unit,
     onBatchRemove: (Set<String>) -> Unit,
     onOpenDetail: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showSortSheet by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
+    var showBatchListSheet by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val haptics = LocalHapticFeedback.current
     val stateMap = remember(payload.states) { payload.states.associateBy { it.mediaId } }
@@ -147,10 +151,19 @@ fun WatchlistScreen(
                             Text("${selectedIds.size} selected", style = PetalText.rowTitle, color = MaterialTheme.colorScheme.onPrimaryContainer)
                             Row {
                                 IconButton(onClick = {
+                                    onBatchSetStatus(selectedIds, WatchStatus.WATCHLIST)
+                                    selectedIds = emptySet()
+                                }) {
+                                    Icon(Icons.Rounded.Bookmark, "Move to Watchlist")
+                                }
+                                IconButton(onClick = {
                                     onBatchSetStatus(selectedIds, WatchStatus.WATCHED)
                                     selectedIds = emptySet()
                                 }) {
                                     Icon(Icons.Rounded.CheckCircle, "Mark Watched")
+                                }
+                                IconButton(onClick = { showBatchListSheet = true }) {
+                                    Icon(Icons.Rounded.Layers, "Add to Shelf")
                                 }
                                 IconButton(onClick = {
                                     onBatchRemove(selectedIds)
@@ -346,6 +359,33 @@ fun WatchlistScreen(
                         selected = tagFilter == tag,
                         onClick = { onSelectTagFilter(if (tagFilter == tag) null else tag) },
                         label = { Text(tag.label) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+
+    if (showBatchListSheet) {
+        PetalBottomSheet(
+            onDismissRequest = { showBatchListSheet = false },
+            title = "Add ${selectedIds.size} Titles to Shelf"
+        ) {
+            if (payload.lists.isEmpty()) {
+                Text("No custom shelves yet. Create one in Lists.")
+            } else {
+                PetalGroup(rowCount = payload.lists.size) { idx, pos ->
+                    val list = payload.lists[idx]
+                    PetalGroupNavigationRow(
+                        title = list.name,
+                        subtitle = "${list.itemIds.size} titles",
+                        icon = Icons.Rounded.Layers,
+                        position = pos,
+                        onClick = {
+                            onBatchAddToList(list.id, selectedIds)
+                            selectedIds = emptySet()
+                            showBatchListSheet = false
+                        }
                     )
                 }
             }

@@ -45,6 +45,15 @@ data class CastMember(
     val profileUrl: String? = null
 )
 
+data class PersonDetails(
+    val id: Int,
+    val name: String,
+    val biography: String,
+    val profileUrl: String? = null,
+    val knownForDepartment: String = "",
+    val credits: List<MediaItem> = emptyList()
+)
+
 @Serializable
 data class WatchProvider(
     val name: String,
@@ -123,6 +132,12 @@ data class UserSettings(
     val swapSearchAndLists: Boolean = false,
     val watchlistColumns: Int = 3,
     val heroBackdropOpacity: Float = 0.85f,
+    val appFontId: String = "SPECTRA",
+    val fontPresetId: String = "SIGNATURE",
+    val posterPaletteStyle: String = "EXPRESSIVE",
+    val usePosterThemeOnDetail: Boolean = true,
+    val lastSwipeDate: String = "",
+    val swipedIdsToday: Set<String> = emptySet(),
     val homeSectionOrder: List<HomeSectionId> = HomeSectionId.entries,
     val hiddenHomeSections: Set<HomeSectionId> = emptySet(),
     val tmdbApiKey: String = "",

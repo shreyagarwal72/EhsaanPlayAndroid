@@ -70,6 +70,7 @@ fun ListsScreen(
     genreTopTitle: String?,
     genreTopItems: List<MediaItem>,
     genreTopLoading: Boolean,
+    genreTopNotice: String? = null,
     topPadding: PaddingValues,
     onToggleMixGenre: (String) -> Unit,
     onOpenGenreTop: (Set<String>, Int) -> Unit,
@@ -346,6 +347,14 @@ fun ListsScreen(
             if (genreTopLoading) {
                 PetalSkeletonGroup(rowCount = 5)
             } else {
+                genreTopNotice?.let { notice ->
+                    Text(
+                        text = notice,
+                        style = PetalText.rowSubtitle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
                 PetalButton(
                     onClick = {
                         onSaveGenreAsList(genreTopTitle, genreTopItems)

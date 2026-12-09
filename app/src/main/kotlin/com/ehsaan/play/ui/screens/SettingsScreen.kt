@@ -1,5 +1,6 @@
 package com.ehsaan.play.ui.screens
 
+import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -52,9 +53,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.ehsaan.play.data.model.UserSettings
+import com.ehsaan.play.ui.m3e.AppFont
+import com.ehsaan.play.ui.m3e.GSFlexPreset
 import com.ehsaan.play.ui.m3e.PetalBadgeVariant
 import com.ehsaan.play.ui.m3e.PetalBottomSheet
 import com.ehsaan.play.ui.m3e.PetalButton
@@ -66,10 +70,12 @@ import com.ehsaan.play.ui.m3e.PetalSettingsSection
 import com.ehsaan.play.ui.m3e.PetalSettingsToggleRow
 import com.ehsaan.play.ui.m3e.PetalSliderRow
 import com.ehsaan.play.ui.m3e.PetalText
+import com.ehsaan.play.ui.m3e.PetalTonalButton
 import com.ehsaan.play.ui.m3e.SpectraColorPickerDialog
 import com.ehsaan.play.ui.m3e.spectraNavBarContentPadding
 import com.ehsaan.play.ui.theme.EhsaanBaseTheme
 import com.ehsaan.play.ui.theme.EhsaanColorScheme
+import com.ehsaan.play.util.PosterPaletteStyle
 import kotlinx.coroutines.launch
 
 @Composable
@@ -78,8 +84,10 @@ fun SettingsScreen(
     topPadding: PaddingValues,
     onUpdateSettings: ((UserSettings) -> UserSettings) -> Unit,
     onExportBackup: suspend () -> String,
+    onExportTransferCode: suspend () -> String,
     onImportBackup: (String, (Boolean, String) -> Unit) -> Unit,
     onSyncSupabase: ((Boolean, String) -> Unit) -> Unit,
+    onPullSupabase: ((Boolean, String) -> Unit) -> Unit,
     onGenerateQr: suspend (String) -> Bitmap?,
     onOpenStartGuide: () -> Unit,
     onShowMessage: (String) -> Unit,
@@ -93,6 +101,7 @@ fun SettingsScreen(
     var showAboutSheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -187,6 +196,14 @@ fun SettingsScreen(
                             position = PetalGroupPosition.MIDDLE
                         )
                         PetalSettingsToggleRow(
+                            title = "Poster-Driven Detail Theme",
+                            subtitle = "Adapt detail screen colors from movie poster",
+                            checked = settings.usePosterThemeOnDetail,
+                            onCheckedChange = { v -> onUpdateSettings { it.copy(usePosterThemeOnDetail = v) } },
+                            icon = Icons.Rounded.Palette,
+                            position = PetalGroupPosition.MIDDLE
+                        )
+                        PetalSettingsToggleRow(
                             title = "Quantum Launch Animation",
                             subtitle = "Spectra glyph stream on cold start",
                             checked = settings.launchAnimationEnabled,
@@ -194,6 +211,41 @@ fun SettingsScreen(
                             icon = Icons.Rounded.AutoAwesome,
                             position = PetalGroupPosition.BOTTOM
                         )
+                    }
+
+                    Text("Font Family & Variable Preset", style = PetalText.badge, color = MaterialTheme.colorScheme.primary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(AppFont.entries.size) { idx ->
+                            val f = AppFont.entries[idx]
+                            PetalFilterChip(
+                                selected = settings.appFontId == f.name,
+                                onClick = { onUpdateSettings { it.copy(appFontId = f.name) } },
+                                label = { Text(f.label) }
+                            )
+                        }
+                    }
+                    if (settings.appFontId == AppFont.SPECTRA.name) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(GSFlexPreset.entries.size) { idx ->
+                                val p = GSFlexPreset.entries[idx]
+                                PetalFilterChip(
+                                    selected = settings.fontPresetId == p.name,
+                                    onClick = { onUpdateSettings { it.copy(fontPresetId = p.name) } },
+                                    label = { Text(p.label) }
+                                )
+                            }
+                        }
+                    }
+                    Text("Poster Palette Style", style = PetalText.badge, color = MaterialTheme.colorScheme.primary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(PosterPaletteStyle.entries.size) { idx ->
+                            val ps = PosterPaletteStyle.entries[idx]
+                            PetalFilterChip(
+                                selected = settings.posterPaletteStyle == ps.name,
+                                onClick = { onUpdateSettings { it.copy(posterPaletteStyle = ps.name) } },
+                                label = { Text(ps.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }) }
+                            )
+                        }
                     }
                 }
             }
@@ -371,9 +423,11 @@ fun SettingsScreen(
 
     if (showTransferSheet) {
         var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
+        var transferCode by remember { mutableStateOf("") }
         LaunchedEffect(Unit) {
-            val payload = onExportBackup()
-            qrBitmap = onGenerateQr(payload)
+            val code = onExportTransferCode()
+            transferCode = code
+            qrBitmap = onGenerateQr(code)
         }
         PetalBottomSheet(
             onDismissRequest = { showTransferSheet = false },
@@ -384,7 +438,8 @@ fun SettingsScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                qrBitmap?.let { bmp ->
+                val bmp = qrBitmap
+                if (bmp != null) {
                     Surface(shape = RoundedCornerShape(20.dp), color = Color.White) {
                         Image(
                             bitmap = bmp.asImageBitmap(),
@@ -394,22 +449,45 @@ fun SettingsScreen(
                                 .size(200.dp)
                         )
                     }
+                } else if (transferCode.isNotEmpty()) {
+                    Text(
+                        "Library is too large for a single QR (${transferCode.length} chars). Use Share or Copy Transfer Code below.",
+                        style = PetalText.rowSubtitle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                Text(
-                    "Scan on another device or copy the JSON payload below.",
-                    style = PetalText.rowSubtitle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                PetalButton(
-                    onClick = {
-                        scope.launch {
-                            clipboard.setText(AnnotatedString(onExportBackup()))
-                            onShowMessage("Transfer JSON copied")
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Copy Transfer JSON")
+                    PetalTonalButton(
+                        onClick = {
+                            scope.launch {
+                                val code = transferCode.ifBlank { onExportTransferCode() }
+                                clipboard.setText(AnnotatedString(code))
+                                onShowMessage("Compressed EP1 transfer code copied")
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Copy Code")
+                    }
+                    PetalButton(
+                        onClick = {
+                            scope.launch {
+                                val json = onExportBackup()
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = "application/json"
+                                    putExtra(Intent.EXTRA_TEXT, json)
+                                    putExtra(Intent.EXTRA_SUBJECT, "EHSAAN PLAY Backup")
+                                }
+                                context.startActivity(Intent.createChooser(share, "Share EHSAAN PLAY Backup"))
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Share JSON")
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -427,15 +505,30 @@ fun SettingsScreen(
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text("Supabase Anon Key") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(14.dp))
-            PetalButton(
-                onClick = {
-                    onUpdateSettings { it.copy(supabaseUrl = url.trim(), supabaseAnonKey = key.trim()) }
-                    onSyncSupabase { _, msg -> onShowMessage(msg) }
-                    showSupabaseSheet = false
-                },
-                modifier = Modifier.fillMaxWidth()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Save & Sync Now")
+                PetalTonalButton(
+                    onClick = {
+                        onUpdateSettings { it.copy(supabaseUrl = url.trim(), supabaseAnonKey = key.trim()) }
+                        onPullSupabase { _, msg -> onShowMessage(msg) }
+                        showSupabaseSheet = false
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Pull Cloud")
+                }
+                PetalButton(
+                    onClick = {
+                        onUpdateSettings { it.copy(supabaseUrl = url.trim(), supabaseAnonKey = key.trim()) }
+                        onSyncSupabase { _, msg -> onShowMessage(msg) }
+                        showSupabaseSheet = false
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Push Cloud")
+                }
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -445,12 +538,12 @@ fun SettingsScreen(
         var rawJson by remember { mutableStateOf("") }
         PetalBottomSheet(
             onDismissRequest = { showImportSheet = false },
-            title = "Restore Backup JSON"
+            title = "Restore Backup or EP1 Code"
         ) {
             OutlinedTextField(
                 value = rawJson,
                 onValueChange = { rawJson = it },
-                label = { Text("Paste Ehsaan Play Backup JSON") },
+                label = { Text("Paste JSON or EP1:... transfer code") },
                 minLines = 5,
                 modifier = Modifier.fillMaxWidth()
             )

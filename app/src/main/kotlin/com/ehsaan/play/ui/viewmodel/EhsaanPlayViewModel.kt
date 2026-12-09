@@ -11,6 +11,7 @@ import com.ehsaan.play.data.model.EhsaanBackupPayload
 import com.ehsaan.play.data.model.HomeSectionId
 import com.ehsaan.play.data.model.MediaItem
 import com.ehsaan.play.data.model.MediaType
+import com.ehsaan.play.data.model.PersonDetails
 import com.ehsaan.play.data.model.PersonalMediaState
 import com.ehsaan.play.data.model.RatingTag
 import com.ehsaan.play.data.model.SortOption
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.util.UUID
 
 class EhsaanPlayViewModel(app: Application) : AndroidViewModel(app) {
@@ -112,6 +114,15 @@ class EhsaanPlayViewModel(app: Application) : AndroidViewModel(app) {
     private val _genreTopLoading = MutableStateFlow(false)
     val genreTopLoading: StateFlow<Boolean> = _genreTopLoading.asStateFlow()
 
+    private val _genreTopNotice = MutableStateFlow<String?>(null)
+    val genreTopNotice: StateFlow<String?> = _genreTopNotice.asStateFlow()
+
+    private val _personDetails = MutableStateFlow<PersonDetails?>(null)
+    val personDetails: StateFlow<PersonDetails?> = _personDetails.asStateFlow()
+
+    private val _personLoading = MutableStateFlow(false)
+    val personLoading: StateFlow<Boolean> = _personLoading.asStateFlow()
+
     fun setWatchlistFilter(status: WatchStatus?) { _watchlistFilter.value = status }
     fun setWatchlistTypeFilter(type: MediaType?) { _watchlistTypeFilter.value = type }
     fun setWatchlistTagFilter(tag: RatingTag?) { _watchlistTagFilter.value = tag }
@@ -176,13 +187,53 @@ class EhsaanPlayViewModel(app: Application) : AndroidViewModel(app) {
     fun enrichMediaDetails(mediaId: String) {
         val key = payload.value.settings.tmdbApiKey
         val item = payload.value.items.find { it.id == mediaId } ?: return
-        if (key.isBlank() || item.tmdbId == null || item.cast.isNotEmpty()) return
+        if (key.isBlank() || item.tmdbId == null) return
+        if (item.cast.isNotEmpty() && item.providers.isNotEmpty() && item.trailerKey != null) return
         viewModelScope.launch {
             metadataClient.enrichTmdbDetails(item, key).onSuccess { enriched ->
                 repo.updatePayload { current ->
                     current.copy(items = current.items.map { if (it.id == mediaId) enriched else it })
                 }
             }
+        }
+    }
+
+    fun loadPersonDetails(personId: Int, fallbackName: String) {
+        val key = payload.value.settings.tmdbApiKey
+        _personDetails.value = null
+        if (key.isBlank() || personId <= 0) {
+            _personDetails.value = PersonDetails(
+                id = personId,
+                name = fallbackName,
+                biography = if (key.isBlank()) "Add a TMDB API key in Settings to view full biography & filmography." else ""
+            )
+            return
+        }
+        viewModelScope.launch {
+            _personLoading.value = true
+            metadataClient.fetchTmdbPersonDetails(personId, key)
+                .onSuccess { _personDetails.value = it }
+                .onFailure {
+                    _personDetails.value = PersonDetails(
+                        id = personId,
+                        name = fallbackName,
+                        biography = it.message ?: "Could not load person details"
+                    )
+                }
+            _personLoading.value = false
+        }
+    }
+
+    fun clearPersonDetails() {
+        _personDetails.value = null
+        _personLoading.value = false
+    }
+
+    fun recordDailySwipe(mediaId: String) {
+        val today = LocalDate.now().toString()
+        updateSettings { s ->
+            val currentIds = if (s.lastSwipeDate == today) s.swipedIdsToday else emptySet()
+            s.copy(lastSwipeDate = today, swipedIdsToday = currentIds + mediaId)
         }
     }
 
@@ -193,12 +244,14 @@ class EhsaanPlayViewModel(app: Application) : AndroidViewModel(app) {
         val key = payload.value.settings.geminiApiKey
         viewModelScope.launch {
             _genreTopLoading.value = true
+            _genreTopNotice.value = null
             val result = if (key.isNotBlank()) {
                 metadataClient.generateGenreTopN(names, count, key)
             } else {
-                Result.failure(IllegalStateException("offline"))
+                Result.failure(IllegalStateException("Gemini API key not configured — showing curated offline catalog"))
             }
-            _genreTopItems.value = result.getOrElse {
+            _genreTopItems.value = result.getOrElse { err ->
+                _genreTopNotice.value = err.message ?: "Showing curated offline fallback"
                 (payload.value.items + LibraryRepository.CURATED_EXPLORE_CATALOG)
                     .distinctBy { it.id }
                     .take(count)
@@ -210,6 +263,7 @@ class EhsaanPlayViewModel(app: Application) : AndroidViewModel(app) {
     fun dismissGenreTop() {
         _genreTopTitle.value = null
         _genreTopItems.value = emptyList()
+        _genreTopNotice.value = null
     }
 
     fun upsertMediaAndState(item: MediaItem, status: WatchStatus = WatchStatus.WATCHLIST, isFavorite: Boolean = false) {
@@ -251,6 +305,19 @@ class EhsaanPlayViewModel(app: Application) : AndroidViewModel(app) {
                     items = current.items.filterNot { it.id in mediaIds },
                     states = current.states.filterNot { it.mediaId in mediaIds },
                     lists = current.lists.map { it.copy(itemIds = it.itemIds.filterNot { id -> id in mediaIds }) }
+                )
+            }
+        }
+    }
+
+    fun batchAddToList(listId: String, mediaIds: Set<String>) {
+        viewModelScope.launch {
+            repo.updatePayload { current ->
+                current.copy(
+                    lists = current.lists.map { list ->
+                        if (list.id != listId) list
+                        else list.copy(itemIds = (list.itemIds + mediaIds).distinct())
+                    }
                 )
             }
         }
@@ -395,11 +462,13 @@ class EhsaanPlayViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun exportBackup(): String = repo.exportBackupJson()
 
+    suspend fun exportTransferCode(): String = repo.exportCompressedTransferCode()
+
     fun importBackup(rawJson: String, onResult: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             repo.importBackupJson(rawJson)
                 .onSuccess { onResult(true, "Imported ${it.items.size} titles") }
-                .onFailure { onResult(false, it.message ?: "Invalid backup JSON") }
+                .onFailure { onResult(false, it.message ?: "Invalid backup JSON or transfer code") }
         }
     }
 
@@ -408,14 +477,28 @@ class EhsaanPlayViewModel(app: Application) : AndroidViewModel(app) {
             val s = payload.value.settings
             val raw = repo.exportBackupJson()
             metadataClient.pushToSupabase(s.supabaseUrl, s.supabaseAnonKey, raw)
-                .onSuccess { onResult(true, "Synced library to Supabase") }
+                .onSuccess { onResult(true, "Pushed library to Supabase") }
                 .onFailure { onResult(false, it.message ?: "Supabase sync failed") }
         }
     }
 
+    fun pullFromSupabase(onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val s = payload.value.settings
+            metadataClient.pullFromSupabase(s.supabaseUrl, s.supabaseAnonKey)
+                .onSuccess { rawJson ->
+                    repo.importBackupJson(rawJson)
+                        .onSuccess { onResult(true, "Restored ${it.items.size} titles from Supabase") }
+                        .onFailure { onResult(false, it.message ?: "Invalid cloud payload") }
+                }
+                .onFailure { onResult(false, it.message ?: "Supabase pull failed") }
+        }
+    }
+
     suspend fun generateQrBitmap(content: String, sizePx: Int = 512): Bitmap? = withContext(Dispatchers.Default) {
+        if (content.length > 2600) return@withContext null
         runCatching {
-            val matrix = QRCodeWriter().encode(content.take(1800), BarcodeFormat.QR_CODE, sizePx, sizePx)
+            val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx)
             val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.RGB_565)
             for (x in 0 until sizePx) {
                 for (y in 0 until sizePx) {

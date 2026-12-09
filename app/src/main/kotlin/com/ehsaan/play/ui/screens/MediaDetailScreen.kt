@@ -1,5 +1,7 @@
 package com.ehsaan.play.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -69,7 +71,9 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import com.ehsaan.play.data.model.CastMember
 import com.ehsaan.play.data.model.EhsaanBackupPayload
+import com.ehsaan.play.data.model.MediaItem
 import com.ehsaan.play.data.model.MediaType
+import com.ehsaan.play.data.model.PersonDetails
 import com.ehsaan.play.data.model.PersonalMediaState
 import com.ehsaan.play.data.model.RatingTag
 import com.ehsaan.play.data.model.WatchStatus
@@ -77,9 +81,11 @@ import com.ehsaan.play.ui.m3e.ExpressiveHeader
 import com.ehsaan.play.ui.m3e.HeaderActionIcon
 import com.ehsaan.play.ui.m3e.PetalBadgeVariant
 import com.ehsaan.play.ui.m3e.PetalBottomSheet
+import com.ehsaan.play.ui.m3e.PetalButton
 import com.ehsaan.play.ui.m3e.PetalFilterChip
 import com.ehsaan.play.ui.m3e.PetalGroup
 import com.ehsaan.play.ui.m3e.PetalGroupCheckboxRow
+import com.ehsaan.play.ui.m3e.PetalGroupNavigationRow
 import com.ehsaan.play.ui.m3e.PetalGroupPosition
 import com.ehsaan.play.ui.m3e.PetalGroupStatRow
 import com.ehsaan.play.ui.m3e.PetalHeroCard
@@ -93,6 +99,7 @@ import com.ehsaan.play.ui.m3e.sliders.WavySliderExpressive
 import com.ehsaan.play.ui.m3e.spectraContainer
 import com.ehsaan.play.util.PosterColorExtractor
 import com.ehsaan.play.util.PosterPalette
+import com.ehsaan.play.util.PosterPaletteStyle
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -100,7 +107,12 @@ import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 fun MediaDetailScreen(
     mediaId: String,
     payload: EhsaanBackupPayload,
+    personDetails: PersonDetails? = null,
+    personLoading: Boolean = false,
     onEnrich: (String) -> Unit,
+    onLoadPerson: (Int, String) -> Unit = { _, _ -> },
+    onClearPerson: () -> Unit = {},
+    onOpenCredit: (MediaItem) -> Unit = {},
     onBack: () -> Unit,
     onToggleFavorite: (String) -> Unit,
     onSetStatus: (String, WatchStatus) -> Unit,
@@ -129,7 +141,12 @@ fun MediaDetailScreen(
         onEnrich(mediaId)
     }
 
-    LaunchedEffect(item.posterUrl, isDark) {
+    val paletteStyle = remember(payload.settings.posterPaletteStyle) {
+        runCatching { PosterPaletteStyle.valueOf(payload.settings.posterPaletteStyle) }
+            .getOrDefault(PosterPaletteStyle.EXPRESSIVE)
+    }
+
+    LaunchedEffect(item.posterUrl, isDark, paletteStyle) {
         val url = item.posterUrl ?: return@LaunchedEffect
         runCatching {
             val req = ImageRequest.Builder(context)
@@ -139,11 +156,25 @@ fun MediaDetailScreen(
             val result = ImageLoader(context).execute(req)
             val bmp = result.image?.toBitmap()
             if (bmp != null) {
-                posterPalette = PosterColorExtractor.extractPalette(bmp, isDark)
+                posterPalette = PosterColorExtractor.extractPalette(bmp, isDark, paletteStyle)
             }
         }
     }
 
+    val baseScheme = MaterialTheme.colorScheme
+    val detailScheme = remember(baseScheme, posterPalette, payload.settings.usePosterThemeOnDetail) {
+        val p = posterPalette
+        if (p != null && payload.settings.usePosterThemeOnDetail) {
+            baseScheme.copy(
+                primary = p.primary,
+                primaryContainer = p.primaryContainer,
+                secondaryContainer = p.secondaryContainer,
+                tertiaryContainer = p.tertiaryContainer
+            )
+        } else baseScheme
+    }
+
+    MaterialTheme(colorScheme = detailScheme) {
     SpectraPredictiveBackContainer(
         enabled = true,
         behindRoute = "main_feed",
@@ -254,6 +285,20 @@ fun MediaDetailScreen(
                                     }
                                 }
                             }
+                            item.trailerKey?.let { key ->
+                                PetalButton(
+                                    onClick = {
+                                        runCatching {
+                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$key"))
+                                            context.startActivity(intent)
+                                        }
+                                    }
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Watch Trailer")
+                                }
+                            }
                         }
                     }
                 }
@@ -317,13 +362,38 @@ fun MediaDetailScreen(
                                     isPlaying = state.status == WatchStatus.IN_PROGRESS
                                 )
                                 if (item.type == MediaType.TV) {
+                                    val maxSeasons = item.totalSeasons.coerceAtLeast(1)
+                                    val epsInSeason = (item.totalEpisodes.coerceAtLeast(1) / maxSeasons).coerceIn(6, 24)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Season ${state.currentSeason} of $maxSeasons", style = PetalText.rowSubtitle)
+                                        Row {
+                                            IconButton(onClick = {
+                                                onUpdateState(item.id) {
+                                                    it.copy(currentSeason = (it.currentSeason - 1).coerceAtLeast(1))
+                                                }
+                                            }) {
+                                                Icon(Icons.Rounded.Remove, "Previous Season")
+                                            }
+                                            IconButton(onClick = {
+                                                onUpdateState(item.id) {
+                                                    it.copy(currentSeason = (it.currentSeason + 1).coerceAtMost(maxSeasons))
+                                                }
+                                            }) {
+                                                Icon(Icons.Rounded.Add, "Next Season")
+                                            }
+                                        }
+                                    }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            "Season ${state.currentSeason} • Episode ${state.currentEpisode}",
+                                            "Episode ${state.currentEpisode}",
                                             style = PetalText.rowSubtitle
                                         )
                                         Row {
@@ -348,7 +418,7 @@ fun MediaDetailScreen(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        (1..10).forEach { ep ->
+                                        (1..epsInSeason).forEach { ep ->
                                             val key = "S${state.currentSeason}E$ep"
                                             PetalFilterChip(
                                                 selected = key in state.watchedEpisodes,
@@ -467,7 +537,10 @@ fun MediaDetailScreen(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         modifier = Modifier
                                             .width(84.dp)
-                                            .clickable { selectedCastMember = member }
+                                            .clickable {
+                                                selectedCastMember = member
+                                                onLoadPerson(member.id, member.name)
+                                            }
                                     ) {
                                         Box(
                                             modifier = Modifier
@@ -614,22 +687,61 @@ fun MediaDetailScreen(
 
     selectedCastMember?.let { member ->
         PetalBottomSheet(
-            onDismissRequest = { selectedCastMember = null },
-            title = member.name
+            onDismissRequest = {
+                selectedCastMember = null
+                onClearPerson()
+            },
+            title = personDetails?.name ?: member.name
         ) {
-            PetalHeroCard {
-                Text(
-                    text = if (member.character.isNotBlank()) "Role: ${member.character}" else "Cast Member",
-                    style = PetalText.rowTitle
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "Appears in ${item.title} (${item.year})",
-                    style = PetalText.rowSubtitle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            if (personLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularWavyProgressIndicator()
+                }
+            } else {
+                PetalHeroCard {
+                    Text(
+                        text = if (member.character.isNotBlank()) "Role: ${member.character}" else (personDetails?.knownForDepartment?.ifBlank { "Cast Member" } ?: "Cast Member"),
+                        style = PetalText.rowTitle
+                    )
+                    val bio = personDetails?.biography?.takeIf { it.isNotBlank() }
+                        ?: "Appears in ${item.title} (${item.year})"
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = bio,
+                        style = PetalText.rowSubtitle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 5,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                val credits = personDetails?.credits.orEmpty()
+                if (credits.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("Known For", style = PetalText.badge, color = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.height(8.dp))
+                    PetalGroup(rowCount = credits.take(6).size) { idx, pos ->
+                        val credit = credits[idx]
+                        PetalGroupNavigationRow(
+                            title = credit.title,
+                            subtitle = "${credit.type.label} • ${credit.year}",
+                            icon = Icons.Rounded.Movie,
+                            position = pos,
+                            onClick = {
+                                selectedCastMember = null
+                                onClearPerson()
+                                onOpenCredit(credit)
+                            }
+                        )
+                    }
+                }
             }
             Spacer(Modifier.navigationBarsPadding().height(16.dp))
         }
+    }
     }
 }

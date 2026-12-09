@@ -19,6 +19,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.Base64
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 
 private val Context.ehsaanStore by preferencesDataStore(name = "ehsaan_play_store")
 
@@ -73,7 +78,22 @@ class LibraryRepository(private val context: Context) {
         return json.encodeToString(current.copy(exportedAtEpochMs = System.currentTimeMillis()))
     }
 
-    suspend fun importBackupJson(rawJson: String): Result<EhsaanBackupPayload> = runCatching {
+    suspend fun exportCompressedTransferCode(): String {
+        val compactJson = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+            .encodeToString(payloadFlow.first().copy(exportedAtEpochMs = System.currentTimeMillis()))
+        val bos = ByteArrayOutputStream()
+        GZIPOutputStream(bos).use { it.write(compactJson.toByteArray(Charsets.UTF_8)) }
+        return "EP1:" + Base64.getEncoder().encodeToString(bos.toByteArray())
+    }
+
+    suspend fun importBackupJson(rawInput: String): Result<EhsaanBackupPayload> = runCatching {
+        val trimmed = rawInput.trim()
+        val rawJson = if (trimmed.startsWith("EP1:")) {
+            val bytes = Base64.getDecoder().decode(trimmed.removePrefix("EP1:"))
+            GZIPInputStream(ByteArrayInputStream(bytes)).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } else {
+            trimmed
+        }
         val decoded = json.decodeFromString<EhsaanBackupPayload>(rawJson)
         context.ehsaanStore.edit { prefs ->
             prefs[KEY_BACKUP_PAYLOAD] = json.encodeToString(decoded)

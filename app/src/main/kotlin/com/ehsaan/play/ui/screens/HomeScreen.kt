@@ -98,6 +98,7 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onOpenDetail: (String) -> Unit,
     onAddExploreItem: (MediaItem, WatchStatus, Boolean) -> Unit,
+    onRecordDailySwipe: (String) -> Unit,
     onToggleSection: (HomeSectionId) -> Unit,
     onMoveSection: (HomeSectionId, Int) -> Unit,
     onRandomPick: () -> Unit,
@@ -142,6 +143,15 @@ fun HomeScreen(
     val totalWatched = payload.states.count { it.status == WatchStatus.WATCHED }
     val totalWatchlist = payload.states.count { it.status == WatchStatus.WATCHLIST }
     val totalFavorites = payload.states.count { it.isFavorite }
+    val totalHoursWatched = remember(payload.items, stateMap) {
+        val mins = payload.items.sumOf { item ->
+            val st = stateMap[item.id]
+            if (st?.status == WatchStatus.WATCHED) item.runtimeMinutes.coerceAtLeast(90)
+            else if (st?.status == WatchStatus.IN_PROGRESS) (item.runtimeMinutes.coerceAtLeast(60) * st.progressPercent).toInt()
+            else 0
+        }
+        mins / 60
+    }
 
     val orderedVisibleSections = remember(payload.settings.homeSectionOrder, payload.settings.hiddenHomeSections) {
         payload.settings.homeSectionOrder.filterNot { it in payload.settings.hiddenHomeSections }
@@ -396,6 +406,7 @@ fun HomeScreen(
                                     icon = Icons.Rounded.CheckCircle,
                                     label = "Completed",
                                     value = "$totalWatched",
+                                    subtitle = "~${totalHoursWatched}h watched",
                                     variant = PetalBadgeVariant.TERTIARY,
                                     position = PetalGroupPosition.MIDDLE
                                 )
@@ -557,13 +568,18 @@ fun HomeScreen(
     }
 
     if (showSwipeDeckSheet) {
-        val deckItems = remember { LibraryRepository.CURATED_EXPLORE_CATALOG }
-        var deckIdx by remember { mutableIntStateOf(0) }
+        val today = remember { java.time.LocalDate.now().toString() }
+        val swipedToday = remember(payload.settings.lastSwipeDate, payload.settings.swipedIdsToday) {
+            if (payload.settings.lastSwipeDate == today) payload.settings.swipedIdsToday else emptySet()
+        }
+        val deckItems = remember(swipedToday) {
+            LibraryRepository.CURATED_EXPLORE_CATALOG.filterNot { it.id in swipedToday }
+        }
         PetalBottomSheet(
             onDismissRequest = { showSwipeDeckSheet = false },
             title = "Daily Swipe Deck"
         ) {
-            val current = deckItems.getOrNull(deckIdx)
+            val current = deckItems.firstOrNull()
             if (current == null) {
                 PetalHeroCard {
                     Text("All Caught Up", style = PetalText.rowTitle)
@@ -588,7 +604,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     PetalTonalButton(
-                        onClick = { deckIdx++ },
+                        onClick = { onRecordDailySwipe(current.id) },
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Rounded.Close, null, modifier = Modifier.size(16.dp))
@@ -598,7 +614,7 @@ fun HomeScreen(
                     PetalTonalButton(
                         onClick = {
                             onAddExploreItem(current, WatchStatus.WATCHLIST, false)
-                            deckIdx++
+                            onRecordDailySwipe(current.id)
                         },
                         modifier = Modifier.weight(1f)
                     ) {
@@ -609,7 +625,7 @@ fun HomeScreen(
                     PetalButton(
                         onClick = {
                             onAddExploreItem(current, WatchStatus.WATCHED, true)
-                            deckIdx++
+                            onRecordDailySwipe(current.id)
                         },
                         modifier = Modifier.weight(1f)
                     ) {
