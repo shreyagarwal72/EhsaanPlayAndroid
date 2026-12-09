@@ -173,7 +173,7 @@ private fun EhsaanPlayRoot(viewModel: EhsaanPlayViewModel) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .spectraBottomBlur()
+                    .spectraBottomBlur(enabled = true, height = 96.dp)
             ) {
                 Crossfade(targetState = activeTab, label = "tabCrossfade") { tab ->
                     when (tab) {
