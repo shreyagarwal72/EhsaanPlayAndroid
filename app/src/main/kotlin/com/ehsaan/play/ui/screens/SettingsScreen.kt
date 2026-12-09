@@ -1,5 +1,7 @@
 package com.ehsaan.play.ui.screens
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,12 +22,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
@@ -34,6 +40,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -51,9 +59,9 @@ import com.ehsaan.play.ui.m3e.PetalBadgeVariant
 import com.ehsaan.play.ui.m3e.PetalBottomSheet
 import com.ehsaan.play.ui.m3e.PetalButton
 import com.ehsaan.play.ui.m3e.PetalFilterChip
-import com.ehsaan.play.ui.m3e.PetalGroup
 import com.ehsaan.play.ui.m3e.PetalGroupNavigationRow
 import com.ehsaan.play.ui.m3e.PetalGroupPosition
+import com.ehsaan.play.ui.m3e.PetalHeroCard
 import com.ehsaan.play.ui.m3e.PetalSettingsSection
 import com.ehsaan.play.ui.m3e.PetalSettingsToggleRow
 import com.ehsaan.play.ui.m3e.PetalSliderRow
@@ -71,12 +79,18 @@ fun SettingsScreen(
     onUpdateSettings: ((UserSettings) -> UserSettings) -> Unit,
     onExportBackup: suspend () -> String,
     onImportBackup: (String, (Boolean, String) -> Unit) -> Unit,
+    onSyncSupabase: ((Boolean, String) -> Unit) -> Unit,
+    onGenerateQr: suspend (String) -> Bitmap?,
+    onOpenStartGuide: () -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showColorPicker by remember { mutableStateOf(false) }
     var showApiKeysSheet by remember { mutableStateOf(false) }
     var showImportSheet by remember { mutableStateOf(false) }
+    var showTransferSheet by remember { mutableStateOf(false) }
+    var showSupabaseSheet by remember { mutableStateOf(false) }
+    var showAboutSheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
 
@@ -165,8 +179,8 @@ fun SettingsScreen(
                             position = PetalGroupPosition.MIDDLE
                         )
                         PetalSettingsToggleRow(
-                            title = "Expressive M3E Shapes",
-                            subtitle = "Organic polygon badges and headers",
+                            title = "Expressive Material Shapes",
+                            subtitle = "Toggle organic M3E polygons vs clean rounded corners",
                             checked = settings.expressiveShapesEnabled,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(expressiveShapesEnabled = v) } },
                             icon = Icons.Rounded.Category,
@@ -191,7 +205,7 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     PetalSettingsToggleRow(
                         title = "Swap Search & Lists",
-                        subtitle = "Move Search into the scalloped bottom navbar",
+                        subtitle = "Move Search into the header or bottom bar",
                         checked = settings.swapSearchAndLists,
                         onCheckedChange = { v -> onUpdateSettings { it.copy(swapSearchAndLists = v) } },
                         icon = Icons.Rounded.SwapHoriz,
@@ -202,14 +216,6 @@ fun SettingsScreen(
                         subtitle = "Collapse header when scrolling down",
                         checked = settings.autoHideHeader,
                         onCheckedChange = { v -> onUpdateSettings { it.copy(autoHideHeader = v) } },
-                        icon = Icons.Rounded.Tune,
-                        position = PetalGroupPosition.MIDDLE
-                    )
-                    PetalSettingsToggleRow(
-                        title = "Auto-Hide Bottom Navbar",
-                        subtitle = "Slide down scalloped dock on scroll",
-                        checked = settings.autoHideNavBar,
-                        onCheckedChange = { v -> onUpdateSettings { it.copy(autoHideNavBar = v) } },
                         icon = Icons.Rounded.Tune,
                         position = PetalGroupPosition.MIDDLE
                     )
@@ -244,9 +250,9 @@ fun SettingsScreen(
             }
         }
 
-        // 3. API Keys & Backup
+        // 3. Providers, Sync, Device Transfer & Backup
         item {
-            PetalSettingsSection(title = "Providers & Backup") {
+            PetalSettingsSection(title = "Sync, Providers & Backup") {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     PetalGroupNavigationRow(
                         title = "TMDB / OMDb / Gemini Keys",
@@ -257,10 +263,26 @@ fun SettingsScreen(
                         onClick = { showApiKeysSheet = true }
                     )
                     PetalGroupNavigationRow(
+                        title = "Device Transfer (QR & Delta)",
+                        subtitle = "Generate QR code or transfer JSON",
+                        icon = Icons.Rounded.QrCode2,
+                        variant = PetalBadgeVariant.PRIMARY,
+                        position = PetalGroupPosition.MIDDLE,
+                        onClick = { showTransferSheet = true }
+                    )
+                    PetalGroupNavigationRow(
+                        title = "Supabase Cloud Sync",
+                        subtitle = if (settings.supabaseUrl.isNotBlank()) "Connected" else "BYO Supabase project",
+                        icon = Icons.Rounded.CloudSync,
+                        variant = PetalBadgeVariant.TERTIARY,
+                        position = PetalGroupPosition.MIDDLE,
+                        onClick = { showSupabaseSheet = true }
+                    )
+                    PetalGroupNavigationRow(
                         title = "Export JSON Backup",
                         subtitle = "Copy full Ehsaan Play library to clipboard",
                         icon = Icons.Rounded.Backup,
-                        variant = PetalBadgeVariant.TERTIARY,
+                        variant = PetalBadgeVariant.SURFACE_TONAL,
                         position = PetalGroupPosition.MIDDLE,
                         onClick = {
                             scope.launch {
@@ -277,6 +299,30 @@ fun SettingsScreen(
                         variant = PetalBadgeVariant.SURFACE_TONAL,
                         position = PetalGroupPosition.BOTTOM,
                         onClick = { showImportSheet = true }
+                    )
+                }
+            }
+        }
+
+        // 4. Guide & About
+        item {
+            PetalSettingsSection(title = "Guide & About") {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    PetalGroupNavigationRow(
+                        title = "Start Guide",
+                        subtitle = "Tour EHSAAN PLAY features",
+                        icon = Icons.Rounded.HelpOutline,
+                        variant = PetalBadgeVariant.PRIMARY,
+                        position = PetalGroupPosition.TOP,
+                        onClick = onOpenStartGuide
+                    )
+                    PetalGroupNavigationRow(
+                        title = "About & License",
+                        subtitle = "v1.0.0 • Spectra M3E • GNU GPL-3.0",
+                        icon = Icons.Rounded.Description,
+                        variant = PetalBadgeVariant.SURFACE_TONAL,
+                        position = PetalGroupPosition.BOTTOM,
+                        onClick = { showAboutSheet = true }
                     )
                 }
             }
@@ -323,6 +369,78 @@ fun SettingsScreen(
         }
     }
 
+    if (showTransferSheet) {
+        var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
+        LaunchedEffect(Unit) {
+            val payload = onExportBackup()
+            qrBitmap = onGenerateQr(payload)
+        }
+        PetalBottomSheet(
+            onDismissRequest = { showTransferSheet = false },
+            title = "Device Transfer"
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                qrBitmap?.let { bmp ->
+                    Surface(shape = RoundedCornerShape(20.dp), color = Color.White) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = "Transfer QR",
+                            modifier = Modifier
+                                .padding(12.dp)
+                                .size(200.dp)
+                        )
+                    }
+                }
+                Text(
+                    "Scan on another device or copy the JSON payload below.",
+                    style = PetalText.rowSubtitle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                PetalButton(
+                    onClick = {
+                        scope.launch {
+                            clipboard.setText(AnnotatedString(onExportBackup()))
+                            onShowMessage("Transfer JSON copied")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Copy Transfer JSON")
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+
+    if (showSupabaseSheet) {
+        var url by remember(settings.supabaseUrl) { mutableStateOf(settings.supabaseUrl) }
+        var key by remember(settings.supabaseAnonKey) { mutableStateOf(settings.supabaseAnonKey) }
+        PetalBottomSheet(
+            onDismissRequest = { showSupabaseSheet = false },
+            title = "Supabase Cloud Sync"
+        ) {
+            OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("Supabase Project URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text("Supabase Anon Key") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(14.dp))
+            PetalButton(
+                onClick = {
+                    onUpdateSettings { it.copy(supabaseUrl = url.trim(), supabaseAnonKey = key.trim()) }
+                    onSyncSupabase { _, msg -> onShowMessage(msg) }
+                    showSupabaseSheet = false
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Save & Sync Now")
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+
     if (showImportSheet) {
         var rawJson by remember { mutableStateOf("") }
         PetalBottomSheet(
@@ -348,6 +466,24 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Restore Library")
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+
+    if (showAboutSheet) {
+        PetalBottomSheet(
+            onDismissRequest = { showAboutSheet = false },
+            title = "EHSAAN PLAY"
+        ) {
+            PetalHeroCard {
+                Text("Personal Cinema Journal v1.0.0", style = PetalText.rowTitle)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Built with Spectra M3E Design System, Petal Predictive Back, Quantum Launch, and Material 3 Expressive components. Licensed under GNU GPL-3.0.",
+                    style = PetalText.rowSubtitle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             Spacer(Modifier.height(16.dp))
         }

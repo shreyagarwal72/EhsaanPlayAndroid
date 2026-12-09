@@ -1,18 +1,27 @@
 package com.ehsaan.play.data.remote
 
+import com.ehsaan.play.data.model.CastMember
 import com.ehsaan.play.data.model.MediaItem
 import com.ehsaan.play.data.model.MediaType
+import com.ehsaan.play.data.model.WatchProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
@@ -24,7 +33,7 @@ object ImdbParser {
 class MetadataClient {
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -34,34 +43,65 @@ class MetadataClient {
         runCatching {
             val encoded = URLEncoder.encode(query.trim(), "UTF-8")
             val url = "https://api.themoviedb.org/3/search/multi?api_key=$apiKey&query=$encoded&include_adult=false"
-            val body = executeGet(url)
-            val root = json.parseToJsonElement(body).jsonObject
+            val root = json.parseToJsonElement(executeGet(url)).jsonObject
             val results = root["results"]?.jsonArray ?: return@runCatching emptyList()
-            results.mapNotNull { el ->
-                val obj = el.jsonObject
-                val mediaType = obj["media_type"]?.jsonPrimitive?.content ?: return@mapNotNull null
-                if (mediaType != "movie" && mediaType != "tv") return@mapNotNull null
-                val tmdbId = obj["id"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
-                val title = obj["title"]?.jsonPrimitive?.content
-                    ?: obj["name"]?.jsonPrimitive?.content
-                    ?: return@mapNotNull null
-                val date = obj["release_date"]?.jsonPrimitive?.content
-                    ?: obj["first_air_date"]?.jsonPrimitive?.content
-                    ?: ""
-                val posterPath = obj["poster_path"]?.jsonPrimitive?.content
-                val backdropPath = obj["backdrop_path"]?.jsonPrimitive?.content
-                MediaItem(
-                    id = "${mediaType}_$tmdbId",
-                    title = title,
-                    type = if (mediaType == "tv") MediaType.TV else MediaType.MOVIE,
-                    year = date.take(4),
-                    overview = obj["overview"]?.jsonPrimitive?.content ?: "",
-                    posterUrl = posterPath?.let { "https://image.tmdb.org/t/p/w500$it" },
-                    backdropUrl = backdropPath?.let { "https://image.tmdb.org/t/p/w1280$it" },
-                    rating = obj["vote_average"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
-                    tmdbId = tmdbId
+            results.mapNotNull { el -> parseTmdbSummary(el.jsonObject) }
+        }
+    }
+
+    suspend fun fetchTmdbTrending(type: MediaType, apiKey: String): Result<List<MediaItem>> = withContext(Dispatchers.IO) {
+        if (apiKey.isBlank()) return@withContext Result.failure(IllegalStateException("TMDB API key not configured"))
+        runCatching {
+            val path = if (type == MediaType.TV) "tv" else "movie"
+            val url = "https://api.themoviedb.org/3/trending/$path/week?api_key=$apiKey"
+            val root = json.parseToJsonElement(executeGet(url)).jsonObject
+            val results = root["results"]?.jsonArray ?: return@runCatching emptyList()
+            results.mapNotNull { parseTmdbSummary(it.jsonObject, forcedType = type) }.take(10)
+        }
+    }
+
+    suspend fun enrichTmdbDetails(item: MediaItem, apiKey: String): Result<MediaItem> = withContext(Dispatchers.IO) {
+        val tmdbId = item.tmdbId ?: return@withContext Result.success(item)
+        if (apiKey.isBlank()) return@withContext Result.success(item)
+        runCatching {
+            val path = if (item.type == MediaType.TV) "tv" else "movie"
+            val url = "https://api.themoviedb.org/3/$path/$tmdbId?api_key=$apiKey&append_to_response=credits,watch/providers"
+            val obj = json.parseToJsonElement(executeGet(url)).jsonObject
+            val genres = obj["genres"]?.jsonArray?.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.content } ?: item.genres
+            val cast = obj["credits"]?.jsonObject?.get("cast")?.jsonArray?.take(12)?.mapNotNull { c ->
+                val co = c.jsonObject
+                val name = co["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                CastMember(
+                    id = co["id"]?.jsonPrimitive?.intOrNull ?: 0,
+                    name = name,
+                    character = co["character"]?.jsonPrimitive?.content ?: "",
+                    profileUrl = co["profile_path"]?.jsonPrimitive?.content?.let { "https://image.tmdb.org/t/p/w185$it" }
                 )
-            }
+            } ?: item.cast
+            val director = obj["credits"]?.jsonObject?.get("crew")?.jsonArray
+                ?.firstOrNull { it.jsonObject["job"]?.jsonPrimitive?.content == "Director" }
+                ?.jsonObject?.get("name")?.jsonPrimitive?.content ?: item.director
+            val providerResults = obj["watch/providers"]?.jsonObject?.get("results")?.jsonObject
+            val region = providerResults?.get("IN")?.jsonObject ?: providerResults?.get("US")?.jsonObject
+            val flatrate = region?.get("flatrate")?.jsonArray?.mapNotNull { p ->
+                val po = p.jsonObject
+                val name = po["provider_name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                WatchProvider(
+                    name = name,
+                    logoUrl = po["logo_path"]?.jsonPrimitive?.content?.let { "https://image.tmdb.org/t/p/w92$it" },
+                    type = "stream"
+                )
+            } ?: item.providers
+            item.copy(
+                genres = genres,
+                tagline = obj["tagline"]?.jsonPrimitive?.content ?: item.tagline,
+                runtimeMinutes = obj["runtime"]?.jsonPrimitive?.intOrNull ?: item.runtimeMinutes,
+                totalSeasons = obj["number_of_seasons"]?.jsonPrimitive?.intOrNull ?: item.totalSeasons,
+                totalEpisodes = obj["number_of_episodes"]?.jsonPrimitive?.intOrNull ?: item.totalEpisodes,
+                director = director,
+                cast = cast,
+                providers = flatrate
+            )
         }
     }
 
@@ -69,8 +109,7 @@ class MetadataClient {
         if (apiKey.isBlank()) return@withContext Result.failure(IllegalStateException("OMDb API key not configured"))
         runCatching {
             val url = "https://www.omdbapi.com/?i=$imdbId&plot=full&apikey=$apiKey"
-            val body = executeGet(url)
-            val obj = json.parseToJsonElement(body).jsonObject
+            val obj = json.parseToJsonElement(executeGet(url)).jsonObject
             if (obj["Response"]?.jsonPrimitive?.content != "True") {
                 error(obj["Error"]?.jsonPrimitive?.content ?: "OMDb lookup failed")
             }
@@ -93,6 +132,111 @@ class MetadataClient {
                 director = obj["Director"]?.jsonPrimitive?.content?.takeIf { it != "N/A" } ?: ""
             )
         }
+    }
+
+    suspend fun generateGenreTopN(
+        genreNames: List<String>,
+        count: Int,
+        geminiApiKey: String
+    ): Result<List<MediaItem>> = withContext(Dispatchers.IO) {
+        if (geminiApiKey.isBlank()) return@withContext Result.failure(IllegalStateException("Gemini API key not set"))
+        runCatching {
+            val prompt = "Return ONLY a JSON array of $count acclaimed movies/series matching genres: ${genreNames.joinToString(", ")}. " +
+                "Each object must have: title (string), year (string), type (\"MOVIE\" or \"TV\"), rating (number), overview (short string)."
+            val bodyJson = buildJsonObject {
+                putJsonArray("contents") {
+                    add(buildJsonObject {
+                        putJsonArray("parts") {
+                            add(buildJsonObject { put("text", prompt) })
+                        }
+                    })
+                }
+            }.toString()
+            val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$geminiApiKey"
+            val req = Request.Builder()
+                .url(url)
+                .post(bodyJson.toRequestBody("application/json".toMediaType()))
+                .build()
+            val respBody = client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("Gemini HTTP ${resp.code}")
+                resp.body?.string() ?: ""
+            }
+            val text = json.parseToJsonElement(respBody).jsonObject["candidates"]?.jsonArray
+                ?.firstOrNull()?.jsonObject?.get("content")?.jsonObject?.get("parts")?.jsonArray
+                ?.firstOrNull()?.jsonObject?.get("text")?.jsonPrimitive?.content ?: "[]"
+            val clean = text.substringAfter("[").substringBeforeLast("]").let { "[$it]" }
+            val arr = json.parseToJsonElement(clean).jsonArray
+            arr.mapIndexedNotNull { idx, el ->
+                val o = el.jsonObject
+                val title = o["title"]?.jsonPrimitive?.content ?: return@mapIndexedNotNull null
+                val typeStr = o["type"]?.jsonPrimitive?.content ?: "MOVIE"
+                MediaItem(
+                    id = "gemini_${title.lowercase().replace(Regex("[^a-z0-9]"), "_")}_$idx",
+                    title = title,
+                    type = if (typeStr.equals("TV", ignoreCase = true)) MediaType.TV else MediaType.MOVIE,
+                    year = o["year"]?.jsonPrimitive?.content ?: "",
+                    rating = o["rating"]?.jsonPrimitive?.doubleOrNull ?: 8.0,
+                    overview = o["overview"]?.jsonPrimitive?.content ?: "",
+                    genres = genreNames
+                )
+            }
+        }
+    }
+
+    suspend fun pushToSupabase(
+        supabaseUrl: String,
+        anonKey: String,
+        payloadJson: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (supabaseUrl.isBlank() || anonKey.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("Configure Supabase URL and Anon Key first"))
+        }
+        runCatching {
+            val cleanUrl = supabaseUrl.trimEnd('/')
+            val req = Request.Builder()
+                .url("$cleanUrl/rest/v1/ehsaan_backups")
+                .addHeader("apikey", anonKey)
+                .addHeader("Authorization", "Bearer $anonKey")
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Prefer", "resolution=merge-duplicates")
+                .post(buildJsonObject {
+                    put("id", "primary_journal")
+                    put("payload", payloadJson)
+                }.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("Supabase HTTP ${resp.code}")
+            }
+        }
+    }
+
+    private fun parseTmdbSummary(obj: JsonObject, forcedType: MediaType? = null): MediaItem? {
+        val mediaType = when (forcedType) {
+            MediaType.MOVIE -> "movie"
+            MediaType.TV -> "tv"
+            null -> obj["media_type"]?.jsonPrimitive?.content ?: return null
+        }
+        if (mediaType != "movie" && mediaType != "tv") return null
+        val tmdbId = obj["id"]?.jsonPrimitive?.intOrNull ?: return null
+        val title = obj["title"]?.jsonPrimitive?.content
+            ?: obj["name"]?.jsonPrimitive?.content
+            ?: return null
+        val date = obj["release_date"]?.jsonPrimitive?.content
+            ?: obj["first_air_date"]?.jsonPrimitive?.content
+            ?: ""
+        val posterPath = obj["poster_path"]?.jsonPrimitive?.content
+        val backdropPath = obj["backdrop_path"]?.jsonPrimitive?.content
+        return MediaItem(
+            id = "${mediaType}_$tmdbId",
+            title = title,
+            type = if (mediaType == "tv") MediaType.TV else MediaType.MOVIE,
+            year = date.take(4),
+            overview = obj["overview"]?.jsonPrimitive?.content ?: "",
+            posterUrl = posterPath?.let { "https://image.tmdb.org/t/p/w500$it" },
+            backdropUrl = backdropPath?.let { "https://image.tmdb.org/t/p/w1280$it" },
+            rating = obj["vote_average"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+            tmdbId = tmdbId
+        )
     }
 
     private fun executeGet(url: String): String {

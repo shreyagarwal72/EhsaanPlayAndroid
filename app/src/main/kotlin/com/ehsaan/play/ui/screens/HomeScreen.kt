@@ -23,21 +23,32 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Swipe
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,12 +61,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.ehsaan.play.data.local.LibraryRepository
 import com.ehsaan.play.data.model.EhsaanBackupPayload
+import com.ehsaan.play.data.model.HomeSectionId
 import com.ehsaan.play.data.model.MediaItem
 import com.ehsaan.play.data.model.MediaType
 import com.ehsaan.play.data.model.WatchStatus
 import com.ehsaan.play.ui.m3e.PetalBadgeVariant
-import com.ehsaan.play.ui.m3e.PetalGroup
+import com.ehsaan.play.ui.m3e.PetalBottomSheet
+import com.ehsaan.play.ui.m3e.PetalButton
+import com.ehsaan.play.ui.m3e.PetalFilterChip
 import com.ehsaan.play.ui.m3e.PetalGroupPosition
 import com.ehsaan.play.ui.m3e.PetalGroupStatRow
 import com.ehsaan.play.ui.m3e.PetalHeroCard
@@ -63,6 +78,7 @@ import com.ehsaan.play.ui.m3e.PetalLinearProgress
 import com.ehsaan.play.ui.m3e.PetalMaterialShapes
 import com.ehsaan.play.ui.m3e.PetalSectionLabel
 import com.ehsaan.play.ui.m3e.PetalSettingsSection
+import com.ehsaan.play.ui.m3e.PetalShapeState
 import com.ehsaan.play.ui.m3e.PetalText
 import com.ehsaan.play.ui.m3e.PetalTonalButton
 import com.ehsaan.play.ui.m3e.spectraNavBarContentPadding
@@ -70,8 +86,13 @@ import com.ehsaan.play.ui.m3e.spectraNavBarContentPadding
 @Composable
 fun HomeScreen(
     payload: EhsaanBackupPayload,
+    topMovies: List<MediaItem>,
+    topSeries: List<MediaItem>,
     topPadding: PaddingValues,
     onOpenDetail: (String) -> Unit,
+    onAddExploreItem: (MediaItem, WatchStatus, Boolean) -> Unit,
+    onToggleSection: (HomeSectionId) -> Unit,
+    onMoveSection: (HomeSectionId, Int) -> Unit,
     onRandomPick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -83,6 +104,11 @@ fun HomeScreen(
     val favorites = remember(payload.items, stateMap) {
         payload.items.filter { stateMap[it.id]?.isFavorite == true }
     }
+    val recentlyWatched = remember(payload.items, stateMap) {
+        payload.items
+            .filter { stateMap[it.id]?.status == WatchStatus.WATCHED }
+            .sortedByDescending { stateMap[it.id]?.updatedAtEpochMs ?: 0L }
+    }
     var mixSeedOffset by remember { mutableIntStateOf(0) }
     val dailyMix = remember(payload.items, stateMap, mixSeedOffset) {
         val unwatched = payload.items.filter { stateMap[it.id]?.status != WatchStatus.WATCHED }
@@ -90,9 +116,29 @@ fun HomeScreen(
         else unwatched.indices.map { i -> unwatched[(i + mixSeedOffset) % unwatched.size] }.distinct().take(6)
     }
 
+    val libraryIds = remember(payload.items) { payload.items.map { it.id }.toSet() }
+    var exploreFilter by remember { mutableIntStateOf(0) } // 0=All, 1=Movies, 2=Series, 3=Top Rated
+    val exploreItems = remember(libraryIds, exploreFilter) {
+        val base = LibraryRepository.CURATED_EXPLORE_CATALOG.filterNot { it.id in libraryIds }
+            .ifEmpty { LibraryRepository.CURATED_EXPLORE_CATALOG }
+        when (exploreFilter) {
+            1 -> base.filter { it.type == MediaType.MOVIE }
+            2 -> base.filter { it.type == MediaType.TV }
+            3 -> base.sortedByDescending { it.rating }
+            else -> base
+        }
+    }
+
+    var showCustomizeSheet by remember { mutableStateOf(false) }
+    var showSwipeDeckSheet by remember { mutableStateOf(false) }
+
     val totalWatched = payload.states.count { it.status == WatchStatus.WATCHED }
     val totalWatchlist = payload.states.count { it.status == WatchStatus.WATCHLIST }
     val totalFavorites = payload.states.count { it.isFavorite }
+
+    val orderedVisibleSections = remember(payload.settings.homeSectionOrder, payload.settings.hiddenHomeSections) {
+        payload.settings.homeSectionOrder.filterNot { it in payload.settings.hiddenHomeSections }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -104,150 +150,340 @@ fun HomeScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // 1. Hero Slideshow
-        if (heroItems.isNotEmpty()) {
-            item {
-                val pagerState = rememberPagerState(pageCount = { heroItems.size })
-                HorizontalPager(
-                    state = pagerState,
-                    pageSpacing = 12.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) { page ->
-                    val item = heroItems[page]
-                    HeroFeatureCard(
-                        item = item,
-                        backdropOpacity = payload.settings.heroBackdropOpacity,
-                        onClick = { onOpenDetail(item.id) }
-                    )
+        // Customize Home Header Row
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PetalSectionLabel("Cinema Feed")
+                PetalTonalButton(
+                    onClick = { showCustomizeSheet = true },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                ) {
+                    Icon(Icons.Rounded.Tune, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Customize", style = PetalText.badge)
                 }
             }
         }
 
-        // 2. Daily Mix Showcase (6 M3E Expressive Shapes)
-        if (dailyMix.isNotEmpty()) {
+        if (orderedVisibleSections.isEmpty()) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        PetalSectionLabel("Daily Mix")
-                        PetalTonalButton(
-                            onClick = { mixSeedOffset++ },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                        ) {
-                            Icon(Icons.Rounded.Shuffle, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Remix", style = PetalText.badge)
+                PetalHeroCard {
+                    Text("All Home Sections Hidden", style = PetalText.rowTitle)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Tap Customize above to re-enable your cinema feed.", style = PetalText.rowSubtitle)
+                }
+            }
+        }
+
+        orderedVisibleSections.forEach { sectionId ->
+            when (sectionId) {
+                HomeSectionId.HERO -> if (heroItems.isNotEmpty()) {
+                    item(key = "sec_hero") {
+                        val pagerState = rememberPagerState(pageCount = { heroItems.size })
+                        HorizontalPager(
+                            state = pagerState,
+                            pageSpacing = 12.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { page ->
+                            HeroFeatureCard(
+                                item = heroItems[page],
+                                backdropOpacity = payload.settings.heroBackdropOpacity,
+                                onClick = { onOpenDetail(heroItems[page].id) }
+                            )
                         }
                     }
-                    val m3eShapes = remember {
-                        listOf(
-                            PetalMaterialShapes.Clover4Leaf,
-                            PetalMaterialShapes.Cookie9Sided,
-                            PetalMaterialShapes.Pill,
-                            PetalMaterialShapes.Gem,
-                            PetalMaterialShapes.Flower,
-                            PetalMaterialShapes.Square
-                        )
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(dailyMix.size) { index ->
-                            val item = dailyMix[index]
-                            val shapeHolder = m3eShapes[index % m3eShapes.size]
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .width(104.dp)
-                                    .clickable { onOpenDetail(item.id) }
+                }
+
+                HomeSectionId.DAILY_SWIPE -> {
+                    item(key = "sec_swipe") {
+                        PetalHeroCard {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(96.dp)
-                                        .clip(shapeHolder.toShape())
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Daily Swipe Deck", style = PetalText.rowTitle)
+                                    Text(
+                                        "Quickly triage curated cinema into Watchlist, Watched, or Favorites.",
+                                        style = PetalText.rowSubtitle,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                PetalButton(onClick = { showSwipeDeckSheet = true }) {
+                                    Icon(Icons.Rounded.Swipe, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Start")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HomeSectionId.DAILY_MIX -> if (dailyMix.isNotEmpty()) {
+                    item(key = "sec_dailymix") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                PetalSectionLabel("Daily Mix")
+                                PetalTonalButton(
+                                    onClick = { mixSeedOffset++ },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                                 ) {
-                                    if (!item.posterUrl.isNullOrBlank()) {
-                                        AsyncImage(
-                                            model = item.posterUrl,
-                                            contentDescription = item.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
+                                    Icon(Icons.Rounded.Shuffle, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Remix", style = PetalText.badge)
+                                }
+                            }
+                            val m3eShapes = remember {
+                                listOf(
+                                    PetalMaterialShapes.Clover4Leaf,
+                                    PetalMaterialShapes.Cookie9Sided,
+                                    PetalMaterialShapes.Pill,
+                                    PetalMaterialShapes.Gem,
+                                    PetalMaterialShapes.Flower,
+                                    PetalMaterialShapes.Square
+                                )
+                            }
+                            val shapesEnabled = PetalShapeState.enabled
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(dailyMix.size) { index ->
+                                    val item = dailyMix[index]
+                                    val clipShape = if (shapesEnabled) {
+                                        m3eShapes[index % m3eShapes.size].toShape()
                                     } else {
-                                        Icon(
-                                            imageVector = if (item.type == MediaType.TV) Icons.Rounded.Tv else Icons.Rounded.Movie,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.size(34.dp)
+                                        RoundedCornerShape(20.dp)
+                                    }
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier
+                                            .width(104.dp)
+                                            .clickable { onOpenDetail(item.id) }
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(96.dp)
+                                                .clip(clipShape)
+                                                .background(MaterialTheme.colorScheme.primaryContainer),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (!item.posterUrl.isNullOrBlank()) {
+                                                AsyncImage(
+                                                    model = item.posterUrl,
+                                                    contentDescription = item.title,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = if (item.type == MediaType.TV) Icons.Rounded.Tv else Icons.Rounded.Movie,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.size(34.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            text = item.title,
+                                            style = PetalText.badge,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = item.title,
-                                    style = PetalText.badge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                            }
+                        }
+                    }
+                }
+
+                HomeSectionId.CONTINUE_WATCHING -> if (continueWatching.isNotEmpty()) {
+                    item(key = "sec_continue") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PetalSectionLabel("Continue Watching")
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(continueWatching, key = { it.id }) { item ->
+                                    val st = stateMap[item.id]
+                                    val progress = st?.progressPercent ?: 0f
+                                    Surface(
+                                        onClick = { onOpenDetail(item.id) },
+                                        shape = RoundedCornerShape(22.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        modifier = Modifier.width(220.dp)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    text = item.title,
+                                                    style = PetalText.rowTitle,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.Rounded.PlayArrow,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            val badge = if (item.type == MediaType.TV && st != null) {
+                                                "S${st.currentSeason} : E${st.currentEpisode}"
+                                            } else {
+                                                "${(progress * 100).toInt()}% watched"
+                                            }
+                                            Text(
+                                                text = badge,
+                                                style = PetalText.rowSubtitle,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            PetalLinearProgress(progress = { progress })
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HomeSectionId.CINEMA_SHELF -> {
+                    item(key = "sec_shelf") {
+                        PetalSettingsSection(title = "Your Cinema Shelf") {
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                PetalGroupStatRow(
+                                    icon = Icons.Rounded.Movie,
+                                    label = "Total Library",
+                                    value = "${payload.items.size}",
+                                    variant = PetalBadgeVariant.PRIMARY,
+                                    position = PetalGroupPosition.TOP,
+                                    subtitle = "${payload.items.count { it.type == MediaType.MOVIE }} movies, ${payload.items.count { it.type == MediaType.TV }} series"
+                                )
+                                PetalGroupStatRow(
+                                    icon = Icons.Rounded.Bookmark,
+                                    label = "Watchlist Queue",
+                                    value = "$totalWatchlist",
+                                    variant = PetalBadgeVariant.SECONDARY,
+                                    position = PetalGroupPosition.MIDDLE
+                                )
+                                PetalGroupStatRow(
+                                    icon = Icons.Rounded.CheckCircle,
+                                    label = "Completed",
+                                    value = "$totalWatched",
+                                    variant = PetalBadgeVariant.TERTIARY,
+                                    position = PetalGroupPosition.MIDDLE
+                                )
+                                PetalGroupStatRow(
+                                    icon = Icons.Rounded.Favorite,
+                                    label = "Favorites",
+                                    value = "$totalFavorites",
+                                    variant = PetalBadgeVariant.SURFACE_TONAL,
+                                    position = PetalGroupPosition.BOTTOM,
+                                    onClick = onRandomPick
                                 )
                             }
                         }
                     }
                 }
-            }
-        }
 
-        // 3. Continue Watching Rail (with Wavy Linear Progress)
-        if (continueWatching.isNotEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PetalSectionLabel("Continue Watching")
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(continueWatching, key = { it.id }) { item ->
-                            val st = stateMap[item.id]
-                            val progress = st?.progressPercent ?: 0f
-                            Surface(
-                                onClick = { onOpenDetail(item.id) },
-                                shape = RoundedCornerShape(22.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                modifier = Modifier.width(220.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = item.title,
-                                            style = PetalText.rowTitle,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Rounded.PlayArrow,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                    val badge = if (item.type == MediaType.TV && st != null) {
-                                        "S${st.currentSeason} : E${st.currentEpisode}"
-                                    } else {
-                                        "${(progress * 100).toInt()}% watched"
-                                    }
-                                    Text(
-                                        text = badge,
-                                        style = PetalText.rowSubtitle,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                HomeSectionId.TOP_MOVIES -> if (topMovies.isNotEmpty()) {
+                    item(key = "sec_top_movies") {
+                        RankingMediaRail(
+                            title = "Top 10 Movies",
+                            items = topMovies,
+                            onItemClick = { item ->
+                                if (item.id in libraryIds) onOpenDetail(item.id)
+                                else onAddExploreItem(item, WatchStatus.WATCHLIST, false)
+                            }
+                        )
+                    }
+                }
+
+                HomeSectionId.TOP_SERIES -> if (topSeries.isNotEmpty()) {
+                    item(key = "sec_top_series") {
+                        RankingMediaRail(
+                            title = "Top 10 Series",
+                            items = topSeries,
+                            onItemClick = { item ->
+                                if (item.id in libraryIds) onOpenDetail(item.id)
+                                else onAddExploreItem(item, WatchStatus.WATCHLIST, false)
+                            }
+                        )
+                    }
+                }
+
+                HomeSectionId.FAVORITES -> if (favorites.isNotEmpty()) {
+                    item(key = "sec_favorites") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PetalSectionLabel("Personal Favorites")
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(favorites, key = { it.id }) { item ->
+                                    MediaPosterCard(
+                                        item = item,
+                                        onClick = { onOpenDetail(item.id) },
+                                        modifier = Modifier.width(124.dp)
                                     )
-                                    PetalLinearProgress(progress = { progress })
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HomeSectionId.RECENTLY_WATCHED -> if (recentlyWatched.isNotEmpty()) {
+                    item(key = "sec_recent") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PetalSectionLabel("Recently Watched")
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(recentlyWatched, key = { it.id }) { item ->
+                                    MediaPosterCard(
+                                        item = item,
+                                        onClick = { onOpenDetail(item.id) },
+                                        modifier = Modifier.width(124.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HomeSectionId.EXPLORE -> {
+                    item(key = "sec_explore") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PetalSectionLabel("Explore Cinema")
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val labels = listOf("All", "Movies", "Series", "Top Rated")
+                                items(labels.size) { idx ->
+                                    PetalFilterChip(
+                                        selected = exploreFilter == idx,
+                                        onClick = { exploreFilter = idx },
+                                        label = { Text(labels[idx]) }
+                                    )
+                                }
+                            }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(exploreItems, key = { "exp_${it.id}" }) { item ->
+                                    MediaPosterCard(
+                                        item = item,
+                                        onClick = {
+                                            onAddExploreItem(item, WatchStatus.WATCHLIST, false)
+                                            onOpenDetail(item.id)
+                                        },
+                                        modifier = Modifier.width(128.dp)
+                                    )
                                 }
                             }
                         }
@@ -255,57 +491,150 @@ fun HomeScreen(
                 }
             }
         }
+    }
 
-        // 4. Cinema Shelf Containment Stats
-        item {
-            PetalSettingsSection(title = "Your Cinema Shelf") {
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    PetalGroupStatRow(
-                        icon = Icons.Rounded.Movie,
-                        label = "Total Library",
-                        value = "${payload.items.size}",
-                        variant = PetalBadgeVariant.PRIMARY,
-                        position = PetalGroupPosition.TOP,
-                        subtitle = "${payload.items.count { it.type == MediaType.MOVIE }} movies, ${payload.items.count { it.type == MediaType.TV }} series"
-                    )
-                    PetalGroupStatRow(
-                        icon = Icons.Rounded.Bookmark,
-                        label = "Watchlist Queue",
-                        value = "$totalWatchlist",
-                        variant = PetalBadgeVariant.SECONDARY,
-                        position = PetalGroupPosition.MIDDLE
-                    )
-                    PetalGroupStatRow(
-                        icon = Icons.Rounded.CheckCircle,
-                        label = "Completed",
-                        value = "$totalWatched",
-                        variant = PetalBadgeVariant.TERTIARY,
-                        position = PetalGroupPosition.MIDDLE
-                    )
-                    PetalGroupStatRow(
-                        icon = Icons.Rounded.Favorite,
-                        label = "Favorites",
-                        value = "$totalFavorites",
-                        variant = PetalBadgeVariant.SURFACE_TONAL,
-                        position = PetalGroupPosition.BOTTOM,
-                        onClick = onRandomPick
-                    )
+    if (showCustomizeSheet) {
+        PetalBottomSheet(
+            onDismissRequest = { showCustomizeSheet = false },
+            title = "Customize Home Feed"
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(380.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(payload.settings.homeSectionOrder, key = { it.name }) { sec ->
+                    val hidden = sec in payload.settings.hiddenHomeSections
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(sec.label, style = PetalText.rowTitle, modifier = Modifier.weight(1f))
+                            Row {
+                                IconButton(onClick = { onMoveSection(sec, -1) }) {
+                                    Icon(Icons.Rounded.ArrowUpward, "Move Up")
+                                }
+                                IconButton(onClick = { onMoveSection(sec, 1) }) {
+                                    Icon(Icons.Rounded.ArrowDownward, "Move Down")
+                                }
+                                IconButton(onClick = { onToggleSection(sec) }) {
+                                    Icon(
+                                        imageVector = if (hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = if (hidden) "Show" else "Hide"
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
+            Spacer(Modifier.height(16.dp))
         }
+    }
 
-        // 5. Personal Favorites Rail
-        if (favorites.isNotEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PetalSectionLabel("Personal Favorites")
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(favorites, key = { it.id }) { item ->
-                            MediaPosterCard(
-                                item = item,
-                                onClick = { onOpenDetail(item.id) },
-                                modifier = Modifier.width(124.dp)
-                            )
+    if (showSwipeDeckSheet) {
+        val deckItems = remember { LibraryRepository.CURATED_EXPLORE_CATALOG }
+        var deckIdx by remember { mutableIntStateOf(0) }
+        PetalBottomSheet(
+            onDismissRequest = { showSwipeDeckSheet = false },
+            title = "Daily Swipe Deck"
+        ) {
+            val current = deckItems.getOrNull(deckIdx)
+            if (current == null) {
+                PetalHeroCard {
+                    Text("All Caught Up", style = PetalText.rowTitle)
+                    Spacer(Modifier.height(4.dp))
+                    Text("You finished today's cinema triage deck.", style = PetalText.rowSubtitle)
+                }
+            } else {
+                PetalHeroCard {
+                    Text("${current.title} (${current.year})", style = PetalText.rowTitle)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "${current.type.label} • ${current.genres.joinToString(", ")}",
+                        style = PetalText.badge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(current.overview, style = PetalText.rowSubtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PetalTonalButton(
+                        onClick = { deckIdx++ },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Close, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Skip")
+                    }
+                    PetalTonalButton(
+                        onClick = {
+                            onAddExploreItem(current, WatchStatus.WATCHLIST, false)
+                            deckIdx++
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Bookmark, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Save")
+                    }
+                    PetalButton(
+                        onClick = {
+                            onAddExploreItem(current, WatchStatus.WATCHED, true)
+                            deckIdx++
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Favorite, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Love")
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun RankingMediaRail(
+    title: String,
+    items: List<MediaItem>,
+    onItemClick: (MediaItem) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        PetalSectionLabel(title)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(items.size) { index ->
+                val item = items[index]
+                Box(modifier = Modifier.width(128.dp)) {
+                    MediaPosterCard(
+                        item = item,
+                        onClick = { onItemClick(item) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                            .size(26.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("#${index + 1}", style = PetalText.badge)
                         }
                     }
                 }
@@ -362,10 +691,7 @@ private fun HeroFeatureCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = scheme.primaryContainer
-                    ) {
+                    Surface(shape = CircleShape, color = scheme.primaryContainer) {
                         Text(
                             text = item.type.label,
                             style = PetalText.badge,
@@ -374,26 +700,14 @@ private fun HeroFeatureCard(
                         )
                     }
                     if (item.rating > 0.0) {
-                        Surface(
-                            shape = CircleShape,
-                            color = scheme.secondaryContainer
-                        ) {
+                        Surface(shape = CircleShape, color = scheme.secondaryContainer) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Star,
-                                    contentDescription = null,
-                                    tint = scheme.onSecondaryContainer,
-                                    modifier = Modifier.size(13.dp)
-                                )
+                                Icon(Icons.Rounded.Star, null, tint = scheme.onSecondaryContainer, modifier = Modifier.size(13.dp))
                                 Spacer(Modifier.width(3.dp))
-                                Text(
-                                    text = String.format("%.1f", item.rating),
-                                    style = PetalText.badge,
-                                    color = scheme.onSecondaryContainer
-                                )
+                                Text(String.format("%.1f", item.rating), style = PetalText.badge, color = scheme.onSecondaryContainer)
                             }
                         }
                     }

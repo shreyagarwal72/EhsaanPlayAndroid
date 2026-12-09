@@ -1,7 +1,7 @@
 package com.ehsaan.play.ui.screens
 
-import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -29,6 +32,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Star
@@ -53,13 +57,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.toBitmap
+import com.ehsaan.play.data.model.CastMember
 import com.ehsaan.play.data.model.EhsaanBackupPayload
 import com.ehsaan.play.data.model.MediaType
 import com.ehsaan.play.data.model.PersonalMediaState
@@ -74,10 +79,10 @@ import com.ehsaan.play.ui.m3e.PetalGroup
 import com.ehsaan.play.ui.m3e.PetalGroupCheckboxRow
 import com.ehsaan.play.ui.m3e.PetalGroupPosition
 import com.ehsaan.play.ui.m3e.PetalGroupStatRow
+import com.ehsaan.play.ui.m3e.PetalHeroCard
 import com.ehsaan.play.ui.m3e.PetalSettingsSection
 import com.ehsaan.play.ui.m3e.PetalSliderRow
 import com.ehsaan.play.ui.m3e.PetalText
-import com.ehsaan.play.ui.m3e.PetalTonalButton
 import com.ehsaan.play.ui.m3e.SpectraPredictiveBackContainer
 import com.ehsaan.play.ui.m3e.sliders.WavySliderExpressive
 import com.ehsaan.play.util.PosterColorExtractor
@@ -87,19 +92,33 @@ import com.ehsaan.play.util.PosterColorExtractor
 fun MediaDetailScreen(
     mediaId: String,
     payload: EhsaanBackupPayload,
+    onEnrich: (String) -> Unit,
     onBack: () -> Unit,
     onToggleFavorite: (String) -> Unit,
     onSetStatus: (String, WatchStatus) -> Unit,
     onSetRatingTag: (String, RatingTag?) -> Unit,
+    onToggleEpisode: (String, String) -> Unit,
     onUpdateState: (String, (PersonalMediaState) -> PersonalMediaState) -> Unit,
     onToggleList: (String, String) -> Unit,
+    onOpenSimilar: (String) -> Unit,
     onDelete: (String) -> Unit
 ) {
     val item = payload.items.find { it.id == mediaId } ?: return
     val state = payload.states.find { it.mediaId == mediaId } ?: PersonalMediaState(mediaId = mediaId)
     var showListsSheet by remember { mutableStateOf(false) }
+    var selectedCastMember by remember { mutableStateOf<CastMember?>(null) }
     var ambientColor by remember { mutableStateOf<Color?>(null) }
     val context = LocalContext.current
+
+    val similarItems = remember(item, payload.items) {
+        payload.items.filter { other ->
+            other.id != item.id && other.genres.any { it in item.genres }
+        }.take(6)
+    }
+
+    LaunchedEffect(mediaId) {
+        onEnrich(mediaId)
+    }
 
     LaunchedEffect(item.posterUrl) {
         val url = item.posterUrl ?: return@LaunchedEffect
@@ -130,8 +149,11 @@ fun MediaDetailScreen(
             topBar = {
                 ExpressiveHeader(
                     title = item.title,
-                    subtitle = listOfNotNull(item.year.takeIf { it.isNotBlank() }, item.type.label, item.director.takeIf { it.isNotBlank() })
-                        .joinToString(" • "),
+                    subtitle = listOfNotNull(
+                        item.year.takeIf { it.isNotBlank() },
+                        item.type.label,
+                        item.director.takeIf { it.isNotBlank() }
+                    ).joinToString(" • "),
                     onBack = onBack,
                     actions = {
                         HeaderActionIcon(
@@ -211,10 +233,7 @@ fun MediaDetailScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 item.genres.forEach { genre ->
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = scheme.secondaryContainer
-                                    ) {
+                                    Surface(shape = RoundedCornerShape(50), color = scheme.secondaryContainer) {
                                         Text(
                                             text = genre,
                                             style = PetalText.badge,
@@ -254,7 +273,7 @@ fun MediaDetailScreen(
                     }
                 }
 
-                // Wavy Expressive Progress Slider + TV Episode Tracker
+                // Wavy Expressive Progress Slider + TV Episode Checklist
                 item {
                     PetalSettingsSection(title = "Progress") {
                         Surface(
@@ -262,58 +281,72 @@ fun MediaDetailScreen(
                             color = scheme.surfaceContainerHigh,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
+                                    Text("Completion", style = PetalText.rowTitle)
+                                    Text(
+                                        "${(state.progressPercent * 100).toInt()}%",
+                                        style = PetalText.badge,
+                                        color = scheme.primary
+                                    )
+                                }
+                                WavySliderExpressive(
+                                    value = { state.progressPercent },
+                                    onValueChange = { pct ->
+                                        onUpdateState(item.id) { it.copy(progressPercent = pct) }
+                                    },
+                                    isPlaying = state.status == WatchStatus.IN_PROGRESS
+                                )
+                                if (item.type == MediaType.TV) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("Completion", style = PetalText.rowTitle)
                                         Text(
-                                            "${(state.progressPercent * 100).toInt()}%",
-                                            style = PetalText.badge,
-                                            color = scheme.primary
+                                            "Season ${state.currentSeason} • Episode ${state.currentEpisode}",
+                                            style = PetalText.rowSubtitle
                                         )
-                                    }
-                                    WavySliderExpressive(
-                                        value = { state.progressPercent },
-                                        onValueChange = { pct ->
-                                            onUpdateState(item.id) { it.copy(progressPercent = pct) }
-                                        },
-                                        isPlaying = state.status == WatchStatus.IN_PROGRESS
-                                    )
-                                    if (item.type == MediaType.TV) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                "Season ${state.currentSeason} • Episode ${state.currentEpisode}",
-                                                style = PetalText.rowSubtitle
-                                            )
-                                            Row {
-                                                IconButton(onClick = {
-                                                    onUpdateState(item.id) {
-                                                        it.copy(currentEpisode = (it.currentEpisode - 1).coerceAtLeast(1))
-                                                    }
-                                                }) {
-                                                    Icon(Icons.Rounded.Remove, "Previous Episode")
+                                        Row {
+                                            IconButton(onClick = {
+                                                onUpdateState(item.id) {
+                                                    it.copy(currentEpisode = (it.currentEpisode - 1).coerceAtLeast(1))
                                                 }
-                                                IconButton(onClick = {
-                                                    onUpdateState(item.id) {
-                                                        it.copy(currentEpisode = it.currentEpisode + 1)
-                                                    }
-                                                }) {
-                                                    Icon(Icons.Rounded.Add, "Next Episode")
-                                                }
+                                            }) {
+                                                Icon(Icons.Rounded.Remove, "Previous Episode")
                                             }
+                                            IconButton(onClick = {
+                                                onUpdateState(item.id) {
+                                                    it.copy(currentEpisode = it.currentEpisode + 1)
+                                                }
+                                            }) {
+                                                Icon(Icons.Rounded.Add, "Next Episode")
+                                            }
+                                        }
+                                    }
+                                    // Episode Checklist Chips for Current Season
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        (1..10).forEach { ep ->
+                                            val key = "S${state.currentSeason}E$ep"
+                                            PetalFilterChip(
+                                                selected = key in state.watchedEpisodes,
+                                                onClick = { onToggleEpisode(item.id, key) },
+                                                label = { Text("E$ep") }
+                                            )
                                         }
                                     }
                                 }
                             }
+                        }
                     }
                 }
 
@@ -361,7 +394,78 @@ fun MediaDetailScreen(
                     }
                 }
 
-                // Overview & Notes
+                // Where to Watch
+                if (item.providers.isNotEmpty()) {
+                    item {
+                        PetalSettingsSection(title = "Where to Watch") {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                item.providers.forEach { provider ->
+                                    Surface(shape = CircleShape, color = scheme.tertiaryContainer) {
+                                        Text(
+                                            text = provider.name,
+                                            style = PetalText.badge,
+                                            color = scheme.onTertiaryContainer,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Cast & Crew Rail
+                if (item.cast.isNotEmpty()) {
+                    item {
+                        PetalSettingsSection(title = "Cast & Crew") {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(item.cast, key = { "${it.id}_${it.name}" }) { member ->
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier
+                                            .width(84.dp)
+                                            .clickable { selectedCastMember = member }
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(64.dp)
+                                                .clip(CircleShape)
+                                                .background(scheme.secondaryContainer),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (!member.profileUrl.isNullOrBlank()) {
+                                                AsyncImage(
+                                                    model = member.profileUrl,
+                                                    contentDescription = member.name,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            } else {
+                                                Icon(Icons.Rounded.Person, null, tint = scheme.onSecondaryContainer)
+                                            }
+                                        }
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(member.name, style = PetalText.badge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        if (member.character.isNotBlank()) {
+                                            Text(
+                                                member.character,
+                                                style = PetalText.rowSubtitle,
+                                                color = scheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Overview
                 if (item.overview.isNotBlank()) {
                     item {
                         PetalSettingsSection(title = "Overview") {
@@ -381,6 +485,7 @@ fun MediaDetailScreen(
                     }
                 }
 
+                // Notes
                 item {
                     var notesDraft by remember(state.notes) { mutableStateOf(state.notes) }
                     PetalSettingsSection(title = "Personal Notes") {
@@ -394,6 +499,23 @@ fun MediaDetailScreen(
                             modifier = Modifier.fillMaxWidth(),
                             minLines = 3
                         )
+                    }
+                }
+
+                // Similar Titles
+                if (similarItems.isNotEmpty()) {
+                    item {
+                        PetalSettingsSection(title = "Similar in Library") {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(similarItems, key = { "sim_${it.id}" }) { sim ->
+                                    MediaPosterCard(
+                                        item = sim,
+                                        onClick = { onOpenSimilar(sim.id) },
+                                        modifier = Modifier.width(116.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -445,6 +567,27 @@ fun MediaDetailScreen(
                         position = pos
                     )
                 }
+            }
+            Spacer(Modifier.navigationBarsPadding().height(16.dp))
+        }
+    }
+
+    selectedCastMember?.let { member ->
+        PetalBottomSheet(
+            onDismissRequest = { selectedCastMember = null },
+            title = member.name
+        ) {
+            PetalHeroCard {
+                Text(
+                    text = if (member.character.isNotBlank()) "Role: ${member.character}" else "Cast Member",
+                    style = PetalText.rowTitle
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Appears in ${item.title} (${item.year})",
+                    style = PetalText.rowSubtitle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             Spacer(Modifier.navigationBarsPadding().height(16.dp))
         }

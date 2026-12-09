@@ -16,12 +16,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -42,6 +44,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.ehsaan.play.data.local.LibraryRepository
 import com.ehsaan.play.data.model.EhsaanBackupPayload
+import com.ehsaan.play.data.model.MediaItem
+import com.ehsaan.play.data.model.WatchStatus
 import com.ehsaan.play.ui.m3e.PetalBadgeVariant
 import com.ehsaan.play.ui.m3e.PetalBottomSheet
 import com.ehsaan.play.ui.m3e.PetalButton
@@ -53,6 +57,7 @@ import com.ehsaan.play.ui.m3e.PetalHeroCard
 import com.ehsaan.play.ui.m3e.PetalSectionLabel
 import com.ehsaan.play.ui.m3e.PetalText
 import com.ehsaan.play.ui.m3e.PetalTonalButton
+import com.ehsaan.play.ui.m3e.SpectraContainedLoadingIndicator
 import com.ehsaan.play.ui.m3e.spectraNavBarContentPadding
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -60,15 +65,23 @@ import com.ehsaan.play.ui.m3e.spectraNavBarContentPadding
 fun ListsScreen(
     payload: EhsaanBackupPayload,
     selectedMixGenres: Set<String>,
+    genreTopTitle: String?,
+    genreTopItems: List<MediaItem>,
+    genreTopLoading: Boolean,
     topPadding: PaddingValues,
     onToggleMixGenre: (String) -> Unit,
+    onOpenGenreTop: (Set<String>, Int) -> Unit,
+    onDismissGenreTop: () -> Unit,
+    onAddGenreItem: (MediaItem) -> Unit,
+    onSaveGenreAsList: (String, List<MediaItem>) -> Unit,
     onCreateList: (String, String) -> Unit,
     onOpenDetail: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var subMode by remember { mutableIntStateOf(0) } // 0 = Custom Collections, 1 = Trending Genres
+    var subMode by remember { mutableIntStateOf(0) }
     var showCreateSheet by remember { mutableStateOf(false) }
     var selectedListId by remember { mutableStateOf<String?>(null) }
+    var selectedCount by remember { mutableIntStateOf(15) }
     val haptics = LocalHapticFeedback.current
     val itemMap = remember(payload.items) { payload.items.associateBy { it.id } }
 
@@ -154,12 +167,22 @@ fun ListsScreen(
                 PetalHeroCard {
                     Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                     Spacer(Modifier.height(8.dp))
-                    Text("Genre Mix Mode", style = PetalText.rowTitle)
+                    Text("AI Genre Curation & Mix Mode", style = PetalText.rowTitle)
                     Text(
-                        "Long-press any genre card below to activate the Scalloped Nav Bar Liquid Morph Mix Mode.",
+                        "Tap a genre to generate its Top $selectedCount collection, or long-press multiple genres to mix.",
                         style = PetalText.rowSubtitle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(10, 15, 25, 50).forEach { cnt ->
+                            PetalFilterChip(
+                                selected = selectedCount == cnt,
+                                onClick = { selectedCount = cnt },
+                                label = { Text("Top $cnt") }
+                            )
+                        }
+                    }
                 }
             }
             items(LibraryRepository.CURATED_GENRES, key = { it.id }) { genre ->
@@ -173,7 +196,13 @@ fun ListsScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(24.dp))
                         .combinedClickable(
-                            onClick = { onToggleMixGenre(genre.id) },
+                            onClick = {
+                                if (selectedMixGenres.isNotEmpty()) {
+                                    onToggleMixGenre(genre.id)
+                                } else {
+                                    onOpenGenreTop(setOf(genre.id), selectedCount)
+                                }
+                            },
                             onLongClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onToggleMixGenre(genre.id)
@@ -280,6 +309,62 @@ fun ListsScreen(
                 }
                 Spacer(Modifier.height(16.dp))
             }
+        }
+    }
+
+    if (genreTopTitle != null) {
+        PetalBottomSheet(
+            onDismissRequest = onDismissGenreTop,
+            title = genreTopTitle
+        ) {
+            if (genreTopLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    SpectraContainedLoadingIndicator()
+                }
+            } else {
+                PetalButton(
+                    onClick = {
+                        onSaveGenreAsList(genreTopTitle, genreTopItems)
+                        onDismissGenreTop()
+                    },
+                    enabled = genreTopItems.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Save All as Custom Shelf")
+                }
+                Spacer(Modifier.height(12.dp))
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(340.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(genreTopItems, key = { idx, it -> "g_${it.id}_$idx" }) { idx, item ->
+                        PetalGroupNavigationRow(
+                            title = "#${idx + 1} ${item.title}",
+                            subtitle = "${item.type.label} • ${item.year}",
+                            icon = Icons.Rounded.Movie,
+                            variant = PetalBadgeVariant.PRIMARY,
+                            position = when {
+                                genreTopItems.size == 1 -> PetalGroupPosition.SINGLE
+                                idx == 0 -> PetalGroupPosition.TOP
+                                idx == genreTopItems.lastIndex -> PetalGroupPosition.BOTTOM
+                                else -> PetalGroupPosition.MIDDLE
+                            },
+                            onClick = {
+                                onAddGenreItem(item)
+                                onDismissGenreTop()
+                            }
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
         }
     }
 }

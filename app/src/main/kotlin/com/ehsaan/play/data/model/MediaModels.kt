@@ -24,6 +24,20 @@ enum class RatingTag(val id: String, val label: String) {
 }
 
 @Serializable
+enum class HomeSectionId(val label: String) {
+    HERO("Hero Slideshow"),
+    DAILY_SWIPE("Daily Swipe Deck"),
+    DAILY_MIX("Daily Mix"),
+    CONTINUE_WATCHING("Continue Watching"),
+    CINEMA_SHELF("Your Cinema Shelf"),
+    TOP_MOVIES("Top 10 Movies"),
+    TOP_SERIES("Top 10 Series"),
+    FAVORITES("Personal Favorites"),
+    RECENTLY_WATCHED("Recently Watched"),
+    EXPLORE("Explore Cinema")
+}
+
+@Serializable
 data class CastMember(
     val id: Int = 0,
     val name: String,
@@ -72,6 +86,7 @@ data class PersonalMediaState(
     val progressPercent: Float = 0f,
     val currentSeason: Int = 1,
     val currentEpisode: Int = 1,
+    val watchedEpisodes: List<String> = emptyList(),
     val updatedAtEpochMs: Long = System.currentTimeMillis()
 )
 
@@ -108,11 +123,14 @@ data class UserSettings(
     val swapSearchAndLists: Boolean = false,
     val watchlistColumns: Int = 3,
     val heroBackdropOpacity: Float = 0.85f,
+    val homeSectionOrder: List<HomeSectionId> = HomeSectionId.entries,
+    val hiddenHomeSections: Set<HomeSectionId> = emptySet(),
     val tmdbApiKey: String = "",
     val omdbApiKey: String = "",
     val geminiApiKey: String = "",
     val supabaseUrl: String = "",
-    val supabaseAnonKey: String = ""
+    val supabaseAnonKey: String = "",
+    val hasCompletedOnboarding: Boolean = false
 )
 
 @Serializable

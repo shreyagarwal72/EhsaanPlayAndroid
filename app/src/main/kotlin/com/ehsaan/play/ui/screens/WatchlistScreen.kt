@@ -1,6 +1,10 @@
 package com.ehsaan.play.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,14 +20,20 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,14 +42,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.ehsaan.play.data.model.EhsaanBackupPayload
+import com.ehsaan.play.data.model.MediaType
+import com.ehsaan.play.data.model.RatingTag
 import com.ehsaan.play.data.model.SortOption
 import com.ehsaan.play.data.model.WatchStatus
 import com.ehsaan.play.ui.m3e.PetalBottomSheet
 import com.ehsaan.play.ui.m3e.PetalFilterChip
 import com.ehsaan.play.ui.m3e.PetalGroup
-import com.ehsaan.play.ui.m3e.PetalGroupPosition
 import com.ehsaan.play.ui.m3e.PetalGroupRadioRow
 import com.ehsaan.play.ui.m3e.PetalHeroCard
 import com.ehsaan.play.ui.m3e.PetalSectionLabel
@@ -47,28 +61,42 @@ import com.ehsaan.play.ui.m3e.PetalText
 import com.ehsaan.play.ui.m3e.PetalTonalButton
 import com.ehsaan.play.ui.m3e.spectraNavBarContentPadding
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun WatchlistScreen(
     payload: EhsaanBackupPayload,
     activeFilter: WatchStatus?,
+    typeFilter: MediaType?,
+    tagFilter: RatingTag?,
     favoritesOnly: Boolean,
     sortOption: SortOption,
     topPadding: PaddingValues,
     onSelectFilter: (WatchStatus?) -> Unit,
+    onSelectTypeFilter: (MediaType?) -> Unit,
+    onSelectTagFilter: (RatingTag?) -> Unit,
     onToggleFavoritesOnly: (Boolean) -> Unit,
     onSelectSort: (SortOption) -> Unit,
+    onBatchSetStatus: (Set<String>, WatchStatus) -> Unit,
+    onBatchRemove: (Set<String>) -> Unit,
     onOpenDetail: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showSortSheet by remember { mutableStateOf(false) }
+    var showFilterSheet by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val haptics = LocalHapticFeedback.current
     val stateMap = remember(payload.states) { payload.states.associateBy { it.mediaId } }
 
-    val filteredItems = remember(payload.items, stateMap, activeFilter, favoritesOnly, sortOption) {
+    val filteredItems = remember(
+        payload.items, stateMap, activeFilter, typeFilter, tagFilter, favoritesOnly, sortOption
+    ) {
         val base = payload.items.filter { item ->
             val st = stateMap[item.id]
             val matchesStatus = activeFilter == null || st?.status == activeFilter
+            val matchesType = typeFilter == null || item.type == typeFilter
+            val matchesTag = tagFilter == null || st?.ratingTag == tagFilter
             val matchesFav = !favoritesOnly || st?.isFavorite == true
-            matchesStatus && matchesFav
+            matchesStatus && matchesType && matchesTag && matchesFav
         }
         when (sortOption) {
             SortOption.RECENT -> base.sortedByDescending { stateMap[it.id]?.updatedAtEpochMs ?: 0L }
@@ -95,19 +123,62 @@ fun WatchlistScreen(
     ) {
         item(span = { GridItemSpan(columns) }) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PetalSectionLabel("Watchlist (${filteredItems.size})")
-                    PetalTonalButton(
-                        onClick = { showSortSheet = true },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                if (selectedIds.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Rounded.Sort, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(sortOption.label)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("${selectedIds.size} selected", style = PetalText.rowTitle, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Row {
+                                IconButton(onClick = {
+                                    onBatchSetStatus(selectedIds, WatchStatus.WATCHED)
+                                    selectedIds = emptySet()
+                                }) {
+                                    Icon(Icons.Rounded.CheckCircle, "Mark Watched")
+                                }
+                                IconButton(onClick = {
+                                    onBatchRemove(selectedIds)
+                                    selectedIds = emptySet()
+                                }) {
+                                    Icon(Icons.Rounded.Delete, "Remove")
+                                }
+                                IconButton(onClick = { selectedIds = emptySet() }) {
+                                    Icon(Icons.Rounded.Close, "Cancel")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PetalSectionLabel("Watchlist (${filteredItems.size})")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PetalTonalButton(
+                                onClick = { showFilterSheet = true },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Icon(Icons.Rounded.FilterList, null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Filter")
+                            }
+                            PetalTonalButton(
+                                onClick = { showSortSheet = true },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Icon(Icons.Rounded.Sort, null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Sort")
+                            }
+                        }
                     }
                 }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -150,12 +221,7 @@ fun WatchlistScreen(
         if (filteredItems.isEmpty()) {
             item(span = { GridItemSpan(columns) }) {
                 PetalHeroCard {
-                    Icon(
-                        imageVector = Icons.Rounded.Bookmark,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp)
-                    )
+                    Icon(Icons.Rounded.Bookmark, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                     Spacer(Modifier.height(8.dp))
                     Text("No titles match this filter", style = PetalText.rowTitle)
                     Text(
@@ -167,10 +233,39 @@ fun WatchlistScreen(
             }
         } else {
             items(filteredItems, key = { it.id }) { item ->
-                MediaPosterCard(
-                    item = item,
-                    onClick = { onOpenDetail(item.id) }
-                )
+                val isSelected = item.id in selectedIds
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .then(
+                            if (isSelected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp))
+                            else Modifier
+                        )
+                        .combinedClickable(
+                            onClick = {
+                                if (selectedIds.isNotEmpty()) {
+                                    selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
+                                } else {
+                                    onOpenDetail(item.id)
+                                }
+                            },
+                            onLongClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
+                            }
+                        )
+                ) {
+                    MediaPosterCard(
+                        item = item,
+                        onClick = {
+                            if (selectedIds.isNotEmpty()) {
+                                selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
+                            } else {
+                                onOpenDetail(item.id)
+                            }
+                        }
+                    )
+                }
             }
         }
     }
@@ -192,6 +287,44 @@ fun WatchlistScreen(
                     },
                     position = pos
                 )
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+
+    if (showFilterSheet) {
+        PetalBottomSheet(
+            onDismissRequest = { showFilterSheet = false },
+            title = "Filter Library"
+        ) {
+            Text("Format", style = PetalText.badge, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PetalFilterChip(
+                    selected = typeFilter == null,
+                    onClick = { onSelectTypeFilter(null) },
+                    label = { Text("All") }
+                )
+                MediaType.entries.forEach { t ->
+                    PetalFilterChip(
+                        selected = typeFilter == t,
+                        onClick = { onSelectTypeFilter(if (typeFilter == t) null else t) },
+                        label = { Text(t.label) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("Rating Tier", style = PetalText.badge, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(6.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(RatingTag.entries.size) { idx ->
+                    val tag = RatingTag.entries[idx]
+                    PetalFilterChip(
+                        selected = tagFilter == tag,
+                        onClick = { onSelectTagFilter(if (tagFilter == tag) null else tag) },
+                        label = { Text(tag.label) }
+                    )
+                }
             }
             Spacer(Modifier.height(16.dp))
         }

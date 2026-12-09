@@ -12,7 +12,7 @@ val releaseKeyPassword = providers.gradleProperty("RELEASE_KEY_PASSWORD").orNull
 android {
     namespace = "com.ehsaan.play"
     compileSdk = 37
-    compileSdkMinor = 2
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "com.ehsaan.play"

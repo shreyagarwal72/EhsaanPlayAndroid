@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.ehsaan.play.data.model.CastMember
 import com.ehsaan.play.data.model.CustomList
 import com.ehsaan.play.data.model.EhsaanBackupPayload
 import com.ehsaan.play.data.model.GenreCategory
@@ -11,6 +12,7 @@ import com.ehsaan.play.data.model.MediaItem
 import com.ehsaan.play.data.model.MediaType
 import com.ehsaan.play.data.model.PersonalMediaState
 import com.ehsaan.play.data.model.UserSettings
+import com.ehsaan.play.data.model.WatchProvider
 import com.ehsaan.play.data.model.WatchStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -89,6 +91,97 @@ class LibraryRepository(private val context: Context) {
             GenreCategory("comedy", "Sharp Comedy", "Clever writing & comfort classics", "#059669")
         )
 
+        val CURATED_EXPLORE_CATALOG = listOf(
+            MediaItem(
+                id = "movie_27205",
+                title = "Inception",
+                type = MediaType.MOVIE,
+                year = "2010",
+                overview = "A thief who steals corporate secrets through dream-sharing technology is given the inverse task of planting an idea.",
+                genres = listOf("Sci-Fi", "Action", "Thriller"),
+                rating = 8.8,
+                runtimeMinutes = 148,
+                imdbId = "tt1375666",
+                tmdbId = 27205,
+                director = "Christopher Nolan",
+                cast = listOf(
+                    CastMember(1, "Leonardo DiCaprio", "Dom Cobb"),
+                    CastMember(2, "Joseph Gordon-Levitt", "Arthur"),
+                    CastMember(3, "Elliot Page", "Ariadne")
+                ),
+                providers = listOf(WatchProvider("Netflix"), WatchProvider("Prime Video"))
+            ),
+            MediaItem(
+                id = "tv_66732",
+                title = "Stranger Things",
+                type = MediaType.TV,
+                year = "2016",
+                overview = "When a young boy vanishes, a small town uncovers a mystery involving secret experiments and supernatural forces.",
+                genres = listOf("Sci-Fi", "Mystery", "Drama"),
+                rating = 8.6,
+                totalSeasons = 4,
+                totalEpisodes = 34,
+                imdbId = "tt4574334",
+                tmdbId = 66732,
+                providers = listOf(WatchProvider("Netflix"))
+            ),
+            MediaItem(
+                id = "movie_129",
+                title = "Spirited Away",
+                type = MediaType.MOVIE,
+                year = "2001",
+                overview = "A young girl enters a world ruled by gods, witches, and spirits where humans are changed into beasts.",
+                genres = listOf("Animation", "Fantasy"),
+                rating = 8.6,
+                runtimeMinutes = 125,
+                imdbId = "tt0245429",
+                tmdbId = 129,
+                director = "Hayao Miyazaki",
+                providers = listOf(WatchProvider("Max"), WatchProvider("Netflix"))
+            ),
+            MediaItem(
+                id = "tv_136315",
+                title = "The Bear",
+                type = MediaType.TV,
+                year = "2022",
+                overview = "A young chef from the fine dining world returns to Chicago to run his family sandwich shop.",
+                genres = listOf("Drama", "Comedy"),
+                rating = 8.6,
+                totalSeasons = 3,
+                totalEpisodes = 28,
+                imdbId = "tt14452776",
+                tmdbId = 136315,
+                providers = listOf(WatchProvider("Hulu"), WatchProvider("Disney+"))
+            ),
+            MediaItem(
+                id = "movie_545611",
+                title = "Everything Everywhere All at Once",
+                type = MediaType.MOVIE,
+                year = "2022",
+                overview = "An exhausted Chinese American woman is swept up in an insane adventure across the multiverse.",
+                genres = listOf("Sci-Fi", "Action", "Comedy"),
+                rating = 7.8,
+                runtimeMinutes = 139,
+                imdbId = "tt6710474",
+                tmdbId = 545611,
+                director = "Daniel Kwan & Daniel Scheinert"
+            ),
+            MediaItem(
+                id = "tv_94997",
+                title = "House of the Dragon",
+                type = MediaType.TV,
+                year = "2022",
+                overview = "The reign of House Targaryen begins with this prequel to Game of Thrones.",
+                genres = listOf("Drama", "Action", "Fantasy"),
+                rating = 8.4,
+                totalSeasons = 2,
+                totalEpisodes = 18,
+                imdbId = "tt11198330",
+                tmdbId = 94997,
+                providers = listOf(WatchProvider("Max"), WatchProvider("JioCinema"))
+            )
+        )
+
         fun seedDefaultPayload(): EhsaanBackupPayload {
             val sampleItems = listOf(
                 MediaItem(
@@ -103,7 +196,13 @@ class LibraryRepository(private val context: Context) {
                     imdbId = "tt0816692",
                     tmdbId = 157336,
                     tagline = "Mankind was born on Earth. It was never meant to die here.",
-                    director = "Christopher Nolan"
+                    director = "Christopher Nolan",
+                    cast = listOf(
+                        CastMember(1, "Matthew McConaughey", "Cooper"),
+                        CastMember(2, "Anne Hathaway", "Dr. Amelia Brand"),
+                        CastMember(3, "Jessica Chastain", "Murphy Cooper")
+                    ),
+                    providers = listOf(WatchProvider("Prime Video"), WatchProvider("Apple TV"))
                 ),
                 MediaItem(
                     id = "tv_1396",
@@ -118,7 +217,13 @@ class LibraryRepository(private val context: Context) {
                     tmdbId = 1396,
                     totalSeasons = 5,
                     totalEpisodes = 62,
-                    director = "Vince Gilligan"
+                    director = "Vince Gilligan",
+                    cast = listOf(
+                        CastMember(1, "Bryan Cranston", "Walter White"),
+                        CastMember(2, "Aaron Paul", "Jesse Pinkman"),
+                        CastMember(3, "Anna Gunn", "Skyler White")
+                    ),
+                    providers = listOf(WatchProvider("Netflix"))
                 ),
                 MediaItem(
                     id = "movie_496243",
@@ -131,7 +236,8 @@ class LibraryRepository(private val context: Context) {
                     runtimeMinutes = 132,
                     imdbId = "tt6751668",
                     tmdbId = 496243,
-                    director = "Bong Joon-ho"
+                    director = "Bong Joon-ho",
+                    providers = listOf(WatchProvider("Hulu"), WatchProvider("Max"))
                 ),
                 MediaItem(
                     id = "tv_95396",
@@ -146,7 +252,8 @@ class LibraryRepository(private val context: Context) {
                     tmdbId = 95396,
                     totalSeasons = 2,
                     totalEpisodes = 19,
-                    director = "Ben Stiller"
+                    director = "Ben Stiller",
+                    providers = listOf(WatchProvider("Apple TV+"))
                 ),
                 MediaItem(
                     id = "movie_324857",
@@ -172,7 +279,8 @@ class LibraryRepository(private val context: Context) {
                     runtimeMinutes = 166,
                     imdbId = "tt15239678",
                     tmdbId = 693134,
-                    director = "Denis Villeneuve"
+                    director = "Denis Villeneuve",
+                    providers = listOf(WatchProvider("Max"))
                 )
             )
             val states = listOf(

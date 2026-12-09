@@ -1,12 +1,16 @@
 package com.ehsaan.play.ui.viewmodel
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ehsaan.play.data.local.LibraryRepository
 import com.ehsaan.play.data.model.CustomList
 import com.ehsaan.play.data.model.EhsaanBackupPayload
+import com.ehsaan.play.data.model.HomeSectionId
 import com.ehsaan.play.data.model.MediaItem
+import com.ehsaan.play.data.model.MediaType
 import com.ehsaan.play.data.model.PersonalMediaState
 import com.ehsaan.play.data.model.RatingTag
 import com.ehsaan.play.data.model.SortOption
@@ -14,12 +18,16 @@ import com.ehsaan.play.data.model.UserSettings
 import com.ehsaan.play.data.model.WatchStatus
 import com.ehsaan.play.data.remote.ImdbParser
 import com.ehsaan.play.data.remote.MetadataClient
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 class EhsaanPlayViewModel(app: Application) : AndroidViewModel(app) {
@@ -45,6 +53,12 @@ class EhsaanPlayViewModel(app: Application) : AndroidViewModel(app) {
     private val _watchlistFilter = MutableStateFlow<WatchStatus?>(null)
     val watchlistFilter: StateFlow<WatchStatus?> = _watchlistFilter.asStateFlow()
 
+    private val _watchlistTypeFilter = MutableStateFlow<MediaType?>(null)
+    val watchlistTypeFilter: StateFlow<MediaType?> = _watchlistTypeFilter.asStateFlow()
+
+    private val _watchlistTagFilter = MutableStateFlow<RatingTag?>(null)
+    val watchlistTagFilter: StateFlow<RatingTag?> = _watchlistTagFilter.asStateFlow()
+
     private val _favoritesOnly = MutableStateFlow(false)
     val favoritesOnly: StateFlow<Boolean> = _favoritesOnly.asStateFlow()
 
@@ -69,26 +83,43 @@ class EhsaanPlayViewModel(app: Application) : AndroidViewModel(app) {
     private val _imdbError = MutableStateFlow<String?>(null)
     val imdbError: StateFlow<String?> = _imdbError.asStateFlow()
 
-    fun setWatchlistFilter(status: WatchStatus?) {
-        _watchlistFilter.value = status
-    }
+    private val _topMovies = MutableStateFlow(
+        (LibraryRepository.seedDefaultPayload().items + LibraryRepository.CURATED_EXPLORE_CATALOG)
+            .filter { it.type == MediaType.MOVIE }
+            .distinctBy { it.id }
+            .take(10)
+    )
+    val topMovies: StateFlow<List<MediaItem>> = _topMovies.asStateFlow()
 
-    fun setFavoritesOnly(only: Boolean) {
-        _favoritesOnly.value = only
-    }
+    private val _topSeries = MutableStateFlow(
+        (LibraryRepository.seedDefaultPayload().items + LibraryRepository.CURATED_EXPLORE_CATALOG)
+            .filter { it.type == MediaType.TV }
+            .distinctBy { it.id }
+            .take(10)
+    )
+    val topSeries: StateFlow<List<MediaItem>> = _topSeries.asStateFlow()
 
-    fun setSortOption(option: SortOption) {
-        _sortOption.value = option
-    }
+    private val _genreTopItems = MutableStateFlow<List<MediaItem>>(emptyList())
+    val genreTopItems: StateFlow<List<MediaItem>> = _genreTopItems.asStateFlow()
+
+    private val _genreTopTitle = MutableStateFlow<String?>(null)
+    val genreTopTitle: StateFlow<String?> = _genreTopTitle.asStateFlow()
+
+    private val _genreTopLoading = MutableStateFlow(false)
+    val genreTopLoading: StateFlow<Boolean> = _genreTopLoading.asStateFlow()
+
+    fun setWatchlistFilter(status: WatchStatus?) { _watchlistFilter.value = status }
+    fun setWatchlistTypeFilter(type: MediaType?) { _watchlistTypeFilter.value = type }
+    fun setWatchlistTagFilter(tag: RatingTag?) { _watchlistTagFilter.value = tag }
+    fun setFavoritesOnly(only: Boolean) { _favoritesOnly.value = only }
+    fun setSortOption(option: SortOption) { _sortOption.value = option }
 
     fun toggleGenreForMix(genreId: String) {
         val current = _selectedGenresForMix.value
         _selectedGenresForMix.value = if (genreId in current) current - genreId else current + genreId
     }
 
-    fun clearGenreMix() {
-        _selectedGenresForMix.value = emptySet()
-    }
+    fun clearGenreMix() { _selectedGenresForMix.value = emptySet() }
 
     fun updateSettings(transform: (UserSettings) -> UserSettings) {
         viewModelScope.launch {
@@ -96,17 +127,114 @@ class EhsaanPlayViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun upsertMediaAndState(item: MediaItem, status: WatchStatus = WatchStatus.WATCHLIST) {
+    fun toggleHomeSectionVisibility(section: HomeSectionId) {
+        updateSettings { s ->
+            val hidden = if (section in s.hiddenHomeSections) s.hiddenHomeSections - section else s.hiddenHomeSections + section
+            s.copy(hiddenHomeSections = hidden)
+        }
+    }
+
+    fun moveHomeSection(section: HomeSectionId, delta: Int) {
+        updateSettings { s ->
+            val order = s.homeSectionOrder.toMutableList()
+            val idx = order.indexOf(section)
+            val target = (idx + delta).coerceIn(0, order.lastIndex)
+            if (idx >= 0 && idx != target) {
+                order.removeAt(idx)
+                order.add(target, section)
+            }
+            s.copy(homeSectionOrder = order)
+        }
+    }
+
+    fun refreshTrendingIfConfigured() {
+        val key = payload.value.settings.tmdbApiKey
+        if (key.isBlank()) return
+        viewModelScope.launch {
+            metadataClient.fetchTmdbTrending(MediaType.MOVIE, key).onSuccess { if (it.isNotEmpty()) _topMovies.value = it }
+            metadataClient.fetchTmdbTrending(MediaType.TV, key).onSuccess { if (it.isNotEmpty()) _topSeries.value = it }
+        }
+    }
+
+    fun enrichMediaDetails(mediaId: String) {
+        val key = payload.value.settings.tmdbApiKey
+        val item = payload.value.items.find { it.id == mediaId } ?: return
+        if (key.isBlank() || item.tmdbId == null || item.cast.isNotEmpty()) return
+        viewModelScope.launch {
+            metadataClient.enrichTmdbDetails(item, key).onSuccess { enriched ->
+                repo.updatePayload { current ->
+                    current.copy(items = current.items.map { if (it.id == mediaId) enriched else it })
+                }
+            }
+        }
+    }
+
+    fun generateGenreTop(genreIds: Set<String>, count: Int = 15) {
+        val genres = LibraryRepository.CURATED_GENRES.filter { it.id in genreIds }
+        val names = genres.map { it.name }.ifEmpty { listOf("Acclaimed Cinema") }
+        _genreTopTitle.value = if (names.size == 1) "${names.first()} Top $count" else "Mix: ${names.joinToString(" + ")}"
+        val key = payload.value.settings.geminiApiKey
+        viewModelScope.launch {
+            _genreTopLoading.value = true
+            val result = if (key.isNotBlank()) {
+                metadataClient.generateGenreTopN(names, count, key)
+            } else {
+                Result.failure(IllegalStateException("offline"))
+            }
+            _genreTopItems.value = result.getOrElse {
+                (payload.value.items + LibraryRepository.CURATED_EXPLORE_CATALOG)
+                    .distinctBy { it.id }
+                    .take(count)
+            }
+            _genreTopLoading.value = false
+        }
+    }
+
+    fun dismissGenreTop() {
+        _genreTopTitle.value = null
+        _genreTopItems.value = emptyList()
+    }
+
+    fun upsertMediaAndState(item: MediaItem, status: WatchStatus = WatchStatus.WATCHLIST, isFavorite: Boolean = false) {
         viewModelScope.launch {
             repo.updatePayload { current ->
-                val items = (current.items.filterNot { it.id == item.id } + item)
+                val items = current.items.filterNot { it.id == item.id } + item
                 val existingState = current.states.find { it.mediaId == item.id }
                 val newState = (existingState ?: PersonalMediaState(mediaId = item.id)).copy(
                     status = status,
+                    isFavorite = existingState?.isFavorite == true || isFavorite,
+                    progressPercent = if (status == WatchStatus.WATCHED) 1f else existingState?.progressPercent ?: 0f,
                     updatedAtEpochMs = System.currentTimeMillis()
                 )
                 val states = current.states.filterNot { it.mediaId == item.id } + newState
                 current.copy(items = items, states = states)
+            }
+        }
+    }
+
+    fun batchSetStatus(mediaIds: Set<String>, status: WatchStatus) {
+        viewModelScope.launch {
+            repo.updatePayload { current ->
+                val updatedStates = current.states.map { st ->
+                    if (st.mediaId in mediaIds) st.copy(
+                        status = status,
+                        progressPercent = if (status == WatchStatus.WATCHED) 1f else st.progressPercent,
+                        updatedAtEpochMs = System.currentTimeMillis()
+                    ) else st
+                }
+                current.copy(states = updatedStates)
+            }
+        }
+    }
+
+    fun batchRemove(mediaIds: Set<String>) {
+        viewModelScope.launch {
+            repo.updatePayload { current ->
+                current.copy(
+                    items = current.items.filterNot { it.id in mediaIds },
+                    states = current.states.filterNot { it.mediaId in mediaIds },
+                    lists = current.lists.map { it.copy(itemIds = it.itemIds.filterNot { id -> id in mediaIds }) }
+                )
             }
         }
     }
@@ -122,9 +250,7 @@ class EhsaanPlayViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun toggleFavorite(mediaId: String) {
-        updateState(mediaId) { it.copy(isFavorite = !it.isFavorite) }
-    }
+    fun toggleFavorite(mediaId: String) = updateState(mediaId) { it.copy(isFavorite = !it.isFavorite) }
 
     fun setWatchStatus(mediaId: String, status: WatchStatus) {
         updateState(mediaId) {
@@ -139,28 +265,34 @@ class EhsaanPlayViewModel(app: Application) : AndroidViewModel(app) {
         updateState(mediaId) { it.copy(ratingTag = if (it.ratingTag == tag) null else tag) }
     }
 
+    fun toggleEpisodeWatched(mediaId: String, epKey: String) {
+        updateState(mediaId) { st ->
+            val next = if (epKey in st.watchedEpisodes) st.watchedEpisodes - epKey else st.watchedEpisodes + epKey
+            st.copy(watchedEpisodes = next)
+        }
+    }
+
     fun removeMedia(mediaId: String) {
         viewModelScope.launch {
             repo.updatePayload { current ->
                 current.copy(
                     items = current.items.filterNot { it.id == mediaId },
                     states = current.states.filterNot { it.mediaId == mediaId },
-                    lists = current.lists.map { list ->
-                        list.copy(itemIds = list.itemIds.filterNot { it == mediaId })
-                    }
+                    lists = current.lists.map { list -> list.copy(itemIds = list.itemIds.filterNot { it == mediaId }) }
                 )
             }
         }
     }
 
-    fun createList(name: String, description: String) {
+    fun createList(name: String, description: String, initialIds: List<String> = emptyList()) {
         if (name.isBlank()) return
         viewModelScope.launch {
             repo.updatePayload { current ->
                 val newList = CustomList(
                     id = UUID.randomUUID().toString(),
                     name = name.trim(),
-                    description = description.trim()
+                    description = description.trim(),
+                    itemIds = initialIds
                 )
                 current.copy(lists = current.lists + newList)
             }
@@ -241,5 +373,28 @@ class EhsaanPlayViewModel(app: Application) : AndroidViewModel(app) {
                 .onSuccess { onResult(true, "Imported ${it.items.size} titles") }
                 .onFailure { onResult(false, it.message ?: "Invalid backup JSON") }
         }
+    }
+
+    fun syncToSupabase(onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val s = payload.value.settings
+            val raw = repo.exportBackupJson()
+            metadataClient.pushToSupabase(s.supabaseUrl, s.supabaseAnonKey, raw)
+                .onSuccess { onResult(true, "Synced library to Supabase") }
+                .onFailure { onResult(false, it.message ?: "Supabase sync failed") }
+        }
+    }
+
+    suspend fun generateQrBitmap(content: String, sizePx: Int = 512): Bitmap? = withContext(Dispatchers.Default) {
+        runCatching {
+            val matrix = QRCodeWriter().encode(content.take(1800), BarcodeFormat.QR_CODE, sizePx, sizePx)
+            val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.RGB_565)
+            for (x in 0 until sizePx) {
+                for (y in 0 until sizePx) {
+                    bmp.setPixel(x, y, if (matrix[x, y]) AndroidColor.BLACK else AndroidColor.WHITE)
+                }
+            }
+            bmp
+        }.getOrNull()
     }
 }
